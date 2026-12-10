@@ -1,0 +1,599 @@
+(function (global) {
+  'use strict';
+
+  var App = global.App = global.App || {};
+  var D = App.Dates;
+
+  var teamFilters = {
+    sector: 'ALL',
+    category: 'ALL',
+    role: 'ALL',
+    specialty: 'ALL',
+    status: 'ALL' // 'ALL' | 'active' | 'inactive'
+  };
+
+  function getFilteredTeamMembers(flt) {
+    flt = flt || teamFilters;
+    return App.Store.getState().members.filter(function (m) {
+      if (flt.sector && flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
+      if (flt.category && flt.category !== 'ALL' && m.category !== flt.category) return false;
+      if (flt.role && flt.role !== 'ALL' && m.role !== flt.role) return false;
+      var spec = m.specialty || App.CONFIG.DEFAULT_SPECIALTY;
+      if (flt.specialty && flt.specialty !== 'ALL' && spec !== flt.specialty) return false;
+      if (flt.status === 'active' && m.active === false) return false;
+      if (flt.status === 'inactive' && m.active !== false) return false;
+      return true;
+    });
+  }
+
+  function formatTeamFiltersSummary(flt) {
+    flt = flt || teamFilters;
+    var parts = [
+      'Sector: ' + (flt.sector === 'ALL' ? 'Todos' : flt.sector),
+      'Categoria: ' + (flt.category === 'ALL' ? 'Todas' : flt.category),
+      'Função: ' + (flt.role === 'ALL' ? 'Todas' : ((App.CONFIG.ROLES[flt.role] && App.CONFIG.ROLES[flt.role].label) || flt.role)),
+      'Especialidade: ' + (flt.specialty === 'ALL' ? 'Todas' : flt.specialty),
+      'Estado: ' + (flt.status === 'ALL' ? 'Todos' : (flt.status === 'active' ? 'Ativos' : 'Inativos'))
+    ];
+    return parts.join('  |  ');
+  }
+
+  function renderApprovals() {
+    var user = App.Store.getCurrentUser();
+    var state = App.Store.getState();
+    var customHolidays = state.settings.customHolidays || [];
+
+    if (user.role === 'consulta') {
+      return '<div class="banner banner-info"><div>O perfil <strong>Consulta</strong> tem acesso apenas de leitura e não submete nem aprova pedidos.</div></div>';
+    }
+
+    if (user.role === 'membro') {
+      var year = D.parseISO(D.todayISO()).getFullYear();
+      var vac = App.Store.getMemberVacationBalance(user.id, year);
+      var myAbsences = state.absences.filter(function (a) { return a.memberId === user.id; })
+        .sort(function (a, b) { return b.startDate.localeCompare(a.startDate); });
+
+      var rows = myAbsences.map(function (a) {
+        var rMeta = App.getReasonMeta(a.reason);
+        var pMeta = App.CONFIG.PERIODS[a.period] || App.CONFIG.PERIODS.full;
+        var sMeta = App.CONFIG.STATUSES[a.status] || App.CONFIG.STATUSES.pendente;
+        var calc = D.calculateAbsenceDays(a, customHolidays);
+        var canEdit = App.Store.Permissions.canEditAbsence(a);
+        return (
+          '<tr>' +
+          '<td>' + D.formatDatePT(a.startDate) + ' a ' + D.formatDatePT(a.endDate) + '</td>' +
+          '<td><span class="badge" style="background:' + rMeta.bg + ';color:' + rMeta.text + ';">' + App.escapeHtml(rMeta.label) + '</span></td>' +
+          '<td>' + App.escapeHtml(pMeta.label) + '</td>' +
+          '<td class="num">' + D.formatNumberPT(calc.workingDays) + 'd</td>' +
+          '<td><span class="badge badge-status-' + App.escapeHtml(a.status) + '">' + App.escapeHtml(sMeta.label) + '</span></td>' +
+          '<td>' + App.escapeHtml(a.decisionNote || a.notes || '—') + '</td>' +
+          '<td>' + (canEdit ? '<button type="button" class="btn btn-secondary btn-xs" data-open-absence="' + App.escapeHtml(a.id) + '">Editar / Cancelar</button>' : '—') + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+
+      return (
+        '<div class="stack-md">' +
+        '  <div class="grid-4">' +
+        '    <div class="kpi-card"><div class="kpi-label">Plafond Férias (' + year + ')</div><div class="kpi-value">' + vac.quota + 'd</div></div>' +
+        '    <div class="kpi-card"><div class="kpi-label">Férias Aprovadas</div><div class="kpi-value">' + D.formatNumberPT(vac.usedDays) + 'd</div></div>' +
+        '    <div class="kpi-card"><div class="kpi-label">Férias Pendentes</div><div class="kpi-value">' + D.formatNumberPT(vac.pendingDays) + 'd</div></div>' +
+        '    <div class="kpi-card"><div class="kpi-label">Disponível</div><div class="kpi-value" style="color:#0f766e;">' + D.formatNumberPT(vac.remainingDays) + 'd</div></div>' +
+        '  </div>' +
+        '  <div class="card">' +
+        '    <div class="card-header"><h3 class="card-title">Os Meus Pedidos de Ausência</h3><button type="button" class="btn btn-primary btn-sm" id="btn-member-new-abs">Novo Pedido</button></div>' +
+        '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Datas</th><th>Razão</th><th>Período</th><th class="num">Dias Úteis</th><th>Estado</th><th>Notas / Decisão</th><th>Ação</th></tr></thead><tbody>' +
+        (rows || '<tr><td colspan="7" class="empty-state">Ainda não submeteu pedidos de ausência.</td></tr>') +
+        '    </tbody></table></div>' +
+        '  </div>' +
+        '</div>'
+      );
+    }
+
+    // Coordenador ou Gestor de Sector
+    var pending = state.absences.filter(function (a) {
+      return App.Store.Permissions.canApproveAbsence(a);
+    }).sort(function (a, b) { return a.startDate.localeCompare(b.startDate); });
+
+    var pendingCards = pending.map(function (a) {
+      var m = App.Store.getMemberById(a.memberId);
+      if (!m) return '';
+      var rMeta = App.getReasonMeta(a.reason);
+      var pMeta = App.CONFIG.PERIODS[a.period] || App.CONFIG.PERIODS.full;
+      var calc = D.calculateAbsenceDays(a, customHolidays);
+      var vac = App.Store.getMemberVacationBalance(m.id, Number(a.startDate.slice(0, 4)));
+      var simAlerts = App.Store.simulateAbsenceAlerts(Object.assign({}, a, { status: 'aprovada' }));
+
+      var impactBanner = simAlerts.length > 0
+        ? '<div class="banner banner-warning" style="margin-top:8px;"><div><strong>⚠ Impacto na cobertura mínima (' + simAlerts.length + ' alerta(s)):</strong> ' +
+          simAlerts.slice(0, 3).map(function (al) {
+            return D.formatDatePT(al.date) + ' · ' + al.sector + ' (' + (al.category === 'TOTAL' ? 'Total' : al.category) + ': ' + D.formatNumberPT(al.actualPresent) + '/' + al.minPresent + ')';
+          }).join('; ') + (simAlerts.length > 3 ? '...' : '') + '</div></div>'
+        : '<div style="margin-top:6px;font-size:12px;color:#16a34a;">✓ Sem quebra de cobertura mínima prevista.</div>';
+
+      return (
+        '<div class="card">' +
+        '  <div class="card-header" style="margin-bottom:8px;">' +
+        '    <div>' +
+        '      <strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong>' +
+        '      <span class="badge badge-sector" style="margin-left:6px;">' + App.escapeHtml(m.sector) + '</span>' +
+        '      <span class="badge" style="background:' + rMeta.bg + ';color:' + rMeta.text + ';margin-left:6px;">' + App.escapeHtml(rMeta.label) + '</span>' +
+        '    </div>' +
+        '    <div style="display:flex;gap:8px;">' +
+        '      <button type="button" class="btn btn-success btn-sm" data-approve-id="' + App.escapeHtml(a.id) + '">Aprovar</button>' +
+        '      <button type="button" class="btn btn-danger btn-sm" data-reject-id="' + App.escapeHtml(a.id) + '">Rejeitar</button>' +
+        '      <button type="button" class="btn btn-secondary btn-sm" data-open-absence="' + App.escapeHtml(a.id) + '">Detalhes</button>' +
+        '    </div>' +
+        '  </div>' +
+        '  <div style="font-size:13px;color:var(--text-muted);">' +
+        '    <strong>Período:</strong> ' + D.formatDatePT(a.startDate) + ' a ' + D.formatDatePT(a.endDate) + ' (' + App.escapeHtml(pMeta.label) + ') · ' +
+        '    <strong>' + D.formatNumberPT(calc.workingDays) + ' dias úteis</strong> · ' +
+        '    Saldo Férias: ' + D.formatNumberPT(vac.remainingDays) + 'd disponíveis' +
+        (a.notes ? '<br><strong>Nota:</strong> ' + App.escapeHtml(a.notes) : '') +
+        '  </div>' +
+        impactBanner +
+        '</div>'
+      );
+    }).join('');
+
+    var recentDecided = state.absences.filter(function (a) {
+      if (a.status === 'pendente') return false;
+      var m = App.Store.getMemberById(a.memberId);
+      if (!m) return false;
+      if (user.role === 'gestor_sector' && m.sector !== user.sector) return false;
+      return true;
+    }).slice(0, 12).map(function (a) {
+      var m = App.Store.getMemberById(a.memberId);
+      var sMeta = App.CONFIG.STATUSES[a.status] || App.CONFIG.STATUSES.aprovada;
+      return (
+        '<tr>' +
+        '<td>' + App.escapeHtml(m ? App.formatMemberName(m) : '') + '</td>' +
+        '<td>' + App.escapeHtml(m ? m.sector : '') + '</td>' +
+        '<td>' + D.formatDatePT(a.startDate) + ' a ' + D.formatDatePT(a.endDate) + '</td>' +
+        '<td>' + App.escapeHtml(a.reason) + '</td>' +
+        '<td><span class="badge badge-status-' + App.escapeHtml(a.status) + '">' + App.escapeHtml(sMeta.label) + '</span></td>' +
+        '<td>' + App.escapeHtml(a.decisionNote || '—') + '</td>' +
+        '</tr>'
+      );
+    }).join('');
+
+    return (
+      '<div class="stack-md">' +
+      '  <div class="card-header" style="margin-bottom:0;"><h3 class="card-title">Pedidos Pendentes para Aprovação (' + pending.length + ')</h3></div>' +
+      (pendingCards || '<div class="banner banner-success"><div>Não existem pedidos pendentes no seu âmbito de aprovação.</div></div>') +
+      '  <div class="card"><div class="card-header"><h3 class="card-title">Decisões Recentes</h3></div>' +
+      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Pessoa</th><th>Sector</th><th>Datas</th><th>Razão</th><th>Estado</th><th>Nota</th></tr></thead><tbody>' +
+      (recentDecided || '<tr><td colspan="6" class="empty-state">Sem histórico recente.</td></tr>') +
+      '    </tbody></table></div>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function renderTeam() {
+    var canManage = App.Store.Permissions.canManageTeam();
+    var state = App.Store.getState();
+    var year = D.parseISO(D.todayISO()).getFullYear();
+    var members = getFilteredTeamMembers(teamFilters);
+
+    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
+      return '<option value="' + App.escapeHtml(s.id) + '"' + (teamFilters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+    }).join('');
+
+    var catOpts = '<option value="ALL">Todas as Categorias</option>' + App.CONFIG.CATEGORIES.map(function (c) {
+      return '<option value="' + App.escapeHtml(c.id) + '"' + (teamFilters.category === c.id ? ' selected' : '') + '>' + App.escapeHtml(c.label) + '</option>';
+    }).join('');
+
+    var roleOpts = '<option value="ALL">Todas as Funções</option>' + Object.keys(App.CONFIG.ROLES).map(function (k) {
+      var r = App.CONFIG.ROLES[k];
+      return '<option value="' + k + '"' + (teamFilters.role === k ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
+    }).join('');
+
+    var specsPresent = {};
+    state.members.forEach(function (m) { specsPresent[m.specialty || App.CONFIG.DEFAULT_SPECIALTY] = true; });
+    App.CONFIG.MEDICAL_SPECIALTIES.forEach(function (sp) { specsPresent[sp] = true; });
+    var specList = Object.keys(specsPresent).sort(function (a, b) { return a.localeCompare(b, 'pt'); });
+    var specOpts = '<option value="ALL">Todas as Especialidades</option>' + specList.map(function (sp) {
+      return '<option value="' + App.escapeHtml(sp) + '"' + (teamFilters.specialty === sp ? ' selected' : '') + '>' + App.escapeHtml(sp) + '</option>';
+    }).join('');
+
+    var statusOpts = '<option value="ALL"' + (teamFilters.status === 'ALL' ? ' selected' : '') + '>Todos os Estados</option>' +
+      '<option value="active"' + (teamFilters.status === 'active' ? ' selected' : '') + '>Ativos</option>' +
+      '<option value="inactive"' + (teamFilters.status === 'inactive' ? ' selected' : '') + '>Inativos</option>';
+
+    var rows = members.map(function (m) {
+      var vac = App.Store.getMemberVacationBalance(m.id, year);
+      var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
+      var roleCls = roleMeta.badgeClass || 'badge-role';
+      var sMeta = App.getSectorMeta(m.sector);
+      var cMeta = App.getCategoryMeta(m.category);
+      var stayLabel = 'Permanente';
+      if (m.stayStartDate || m.stayEndDate) {
+        stayLabel = (m.stayStartDate ? D.formatDatePT(m.stayStartDate) : '…') + ' a ' + (m.stayEndDate ? D.formatDatePT(m.stayEndDate) : '…');
+      }
+      return (
+        '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
+        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong>' +
+        (m.title === 'Outro(a)' ? ' <span class="badge badge-sector">' + App.escapeHtml(m.title) + '</span>' : '') +
+        '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
+        '<td><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">' + App.escapeHtml(sMeta.label) + '</span></td>' +
+        '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.label) + '</span></td>' +
+        '<td>' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + '</td>' +
+        '<td>' + App.escapeHtml(stayLabel) + '</td>' +
+        '<td><span class="badge ' + App.escapeHtml(roleCls) + '">' + App.escapeHtml(roleMeta.label) + '</span></td>' +
+        '<td class="num">' + D.formatNumberPT(vac.usedDays) + ' / ' + vac.quota + 'd<br><small style="color:var(--primary);">Disp.: ' + D.formatNumberPT(vac.remainingDays) + 'd</small></td>' +
+        '<td>' + (m.active === false ? '<span class="badge badge-status-rejeitada">Inativo</span>' : '<span class="badge badge-status-aprovada">Ativo</span>') + '</td>' +
+        (canManage ? '<td><button type="button" class="btn btn-secondary btn-xs" data-edit-member="' + App.escapeHtml(m.id) + '">Editar</button></td>' : '') +
+        '</tr>'
+      );
+    }).join('');
+
+    return (
+      '<div class="stack-md">' +
+      '  <div class="card">' +
+      '    <div class="card-header">' +
+      '      <h3 class="card-title">Membros da Equipa (' + members.length + ')</h3>' +
+      '      <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">' +
+      '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-csv">Exportar CSV</button>' +
+      '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-xlsx">Exportar XLSX</button>' +
+      '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-pdf">Exportar PDF</button>' +
+      (canManage ? '<button type="button" class="btn btn-primary btn-sm" id="btn-add-member">+ Adicionar Membro</button>' : '') +
+      '      </div>' +
+      '    </div>' +
+      '    <div class="filters-row no-print" style="margin-bottom:12px;">' +
+      '      <select class="input-select" id="team-sector-flt" aria-label="Filtrar por sector">' + sectorOpts + '</select>' +
+      '      <select class="input-select" id="team-cat-flt" aria-label="Filtrar por categoria">' + catOpts + '</select>' +
+      '      <select class="input-select" id="team-role-flt" aria-label="Filtrar por função">' + roleOpts + '</select>' +
+      '      <select class="input-select" id="team-spec-flt" aria-label="Filtrar por especialidade">' + specOpts + '</select>' +
+      '      <select class="input-select" id="team-status-flt" aria-label="Filtrar por estado">' + statusOpts + '</select>' +
+      '      <button type="button" class="btn btn-ghost btn-sm" id="team-flt-reset">Limpar</button>' +
+      '    </div>' +
+      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome / Email</th><th>Sector</th><th>Categoria</th><th>Especialidade</th><th>Permanência</th><th>Perfil de Acesso</th><th class="num">Férias (' + year + ')</th><th>Estado</th>' + (canManage ? '<th>Ações</th>' : '') + '</tr></thead><tbody>' +
+      (rows || '<tr><td colspan="' + (canManage ? 9 : 8) + '" class="empty-state">Sem membros para os filtros selecionados.</td></tr>') +
+      '    </tbody></table></div>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function renderSettings() {
+    var state = App.Store.getState();
+    var canEdit = App.Store.Permissions.canManageSettings();
+    var year = D.parseISO(D.todayISO()).getFullYear();
+    var cloudCfg = App.Cloud.loadSavedConfig() || { url: '', anonKey: '' };
+
+    // Regras de cobertura mínima
+    var ruleColumns = ['Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro', 'TOTAL'];
+    var ruleHeaders = ruleColumns.map(function (c) {
+      return '<th class="num">' + App.escapeHtml(c === 'TOTAL' ? 'Mín. Total' : App.getCategoryMeta(c).short) + '</th>';
+    }).join('');
+
+    var ruleRows = App.CONFIG.SECTORS.map(function (s) {
+      var cells = ruleColumns.map(function (c) {
+        var found = state.coverageRules.find(function (r) { return r.sector === s.id && r.category === c; });
+        var val = found ? found.minPresent : 0;
+        return (
+          '<td class="num">' +
+          '<input type="number" min="0" max="50" class="input rule-input" data-rule-sector="' + App.escapeHtml(s.id) + '" data-rule-cat="' + App.escapeHtml(c) + '" value="' + val + '" style="width:68px;text-align:right;"' + (canEdit ? '' : ' disabled') + '>' +
+          '</td>'
+        );
+      }).join('');
+      return '<tr><td><strong>' + App.escapeHtml(s.label) + '</strong></td>' + cells + '</tr>';
+    }).join('');
+
+    // Feriados
+    var natHolidays = D.getPortugueseNationalHolidays(year).map(function (h) {
+      return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#fef3c7;color:#92400e;">Nacional PT</span></td><td>—</td></tr>';
+    }).join('');
+    var customRows = (state.settings.customHolidays || []).map(function (h) {
+      return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#e0f2fe;color:#075985;">Municipal / Local</span></td><td>' +
+        (canEdit ? '<button type="button" class="btn btn-danger btn-xs" data-del-holiday="' + App.escapeHtml(h.date) + '">Remover</button>' : '—') + '</td></tr>';
+    }).join('');
+
+    var isCloud = state.mode === 'cloud';
+
+    return (
+      '<div class="stack-md">' +
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">Regras de Cobertura Mínima (Presentes em dias úteis)</h3></div>' +
+      '    <p style="margin:0 0 12px;color:#475569;font-size:13px;">Defina o mínimo de elementos presentes por sector/categoria (0 = sem mínimo exigido). Os alertas aparecem nos calendários, nas análises e nas aprovações.</p>' +
+      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Sector</th>' + ruleHeaders + '</tr></thead><tbody>' + ruleRows + '</tbody></table></div>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">Partilha na Nuvem &amp; Acessos Diferenciados (Supabase)</h3><span class="badge ' + (isCloud ? 'badge-status-aprovada' : 'badge-status-pendente') + '">' + (isCloud ? 'Ligado à Nuvem' : 'Modo Local') + '</span></div>' +
+      '    <p style="margin:0 0 12px;color:#475569;font-size:13px;">Para partilhar a aplicação por link com logins reais e permissões protegidas na base de dados (RLS), crie um projeto gratuito no Supabase, execute o ficheiro <code>supabase/schema.sql</code> e cole aqui as credenciais públicas.</p>' +
+      '    <div class="form-grid">' +
+      '      <div class="form-field"><label for="sb-url">Project URL</label><input type="url" id="sb-url" class="input" placeholder="https://xxxxx.supabase.co" value="' + App.escapeHtml(cloudCfg.url) + '"></div>' +
+      '      <div class="form-field"><label for="sb-key">Anon Public Key</label><input type="text" id="sb-key" class="input" placeholder="eyJ..." value="' + App.escapeHtml(cloudCfg.anonKey) + '"></div>' +
+      '    </div>' +
+      '    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
+      '      <button type="button" class="btn btn-primary btn-sm" id="btn-save-cloud">Guardar Configuração Supabase</button>' +
+      (App.Cloud.isConfigured() && !isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-login">Entrar / Criar Conta</button>' : '') +
+      (isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-push-local">Enviar Dados Iniciais para Nuvem</button>' : '') +
+      (isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-cloud-logout">Terminar Sessão Nuvem</button>' : '') +
+      '    </div>' +
+      '  </div>' +
+
+      '  <div class="grid-2">' +
+      '    <div class="card">' +
+      '      <div class="card-header"><h3 class="card-title">Feriados de Portugal (' + year + ') &amp; Municipais</h3></div>' +
+      (canEdit ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><input type="date" id="hol-date" class="input"><input type="text" id="hol-name" class="input" placeholder="Nome (ex.: Feriado Municipal)" style="flex:1;"><button type="button" class="btn btn-secondary btn-sm" id="btn-add-holiday">Adicionar</button></div>' : '') +
+      '      <div class="table-wrap" style="max-height:280px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Data</th><th>Feriado</th><th>Tipo</th><th>Ação</th></tr></thead><tbody>' + customRows + natHolidays + '</tbody></table></div>' +
+      '    </div>' +
+      '    <div class="card">' +
+      '      <div class="card-header"><h3 class="card-title">Backup &amp; Dados Locais</h3></div>' +
+      '      <p style="margin:0 0 12px;color:#475569;font-size:13px;">Exporte os dados da equipa para segurança ou transfira o ficheiro JSON para outro computador.</p>' +
+      '      <div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      '        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Exportar Backup JSON</button>' +
+      (!isCloud ? '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">Importar JSON<input type="file" id="inp-import-json" accept="application/json" style="display:none;"></label>' : '') +
+      (!isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-reset-demo">Repor Dados de Demonstração</button>' : '') +
+      '      </div>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function bindApprovals(container) {
+    var newBtn = container.querySelector('#btn-member-new-abs');
+    if (newBtn) newBtn.addEventListener('click', function () { App.Modals.openAbsenceModal({}); });
+
+    container.querySelectorAll('[data-open-absence]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        App.Modals.openAbsenceModal({ absenceId: btn.getAttribute('data-open-absence') });
+      });
+    });
+
+    container.querySelectorAll('[data-approve-id]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        try {
+          await App.Store.decideAbsence(btn.getAttribute('data-approve-id'), 'aprovada', '');
+          App.UI.toast('Pedido aprovado com sucesso.', 'success');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-reject-id]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var note = global.prompt('Motivo da rejeição (opcional):', '') || '';
+        try {
+          await App.Store.decideAbsence(btn.getAttribute('data-reject-id'), 'rejeitada', note);
+          App.UI.toast('Pedido rejeitado.', 'warning');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    });
+  }
+
+  function bindTeam(container, rerender) {
+    var fltSec = container.querySelector('#team-sector-flt');
+    var fltCat = container.querySelector('#team-cat-flt');
+    var fltRole = container.querySelector('#team-role-flt');
+    var fltSpec = container.querySelector('#team-spec-flt');
+    var fltStatus = container.querySelector('#team-status-flt');
+    var fltReset = container.querySelector('#team-flt-reset');
+
+    if (fltSec) fltSec.addEventListener('change', function () { teamFilters.sector = fltSec.value; rerender(); });
+    if (fltCat) fltCat.addEventListener('change', function () { teamFilters.category = fltCat.value; rerender(); });
+    if (fltRole) fltRole.addEventListener('change', function () { teamFilters.role = fltRole.value; rerender(); });
+    if (fltSpec) fltSpec.addEventListener('change', function () { teamFilters.specialty = fltSpec.value; rerender(); });
+    if (fltStatus) fltStatus.addEventListener('change', function () { teamFilters.status = fltStatus.value; rerender(); });
+    if (fltReset) fltReset.addEventListener('click', function () {
+      teamFilters = { sector: 'ALL', category: 'ALL', role: 'ALL', specialty: 'ALL', status: 'ALL' };
+      rerender();
+    });
+
+    var expCsv = container.querySelector('#team-export-csv');
+    if (expCsv) {
+      expCsv.addEventListener('click', function () {
+        var year = D.parseISO(D.todayISO()).getFullYear();
+        var members = getFilteredTeamMembers(teamFilters);
+        var headers = ['Título', 'Nome', 'Email', 'Sector', 'Categoria', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas', 'Disponíveis', 'Estado'];
+        var rows = members.map(function (m) {
+          var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
+          var vac = App.Store.getMemberVacationBalance(m.id, year);
+          return [
+            m.title || 'Outro(a)',
+            App.formatMemberName(m),
+            m.email || '',
+            m.sector,
+            m.category,
+            m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+            roleMeta.label,
+            m.stayStartDate ? D.formatDatePT(m.stayStartDate) : 'Permanente',
+            m.stayEndDate ? D.formatDatePT(m.stayEndDate) : 'Permanente',
+            vac.quota,
+            D.formatNumberPT(vac.usedDays),
+            D.formatNumberPT(vac.remainingDays),
+            m.active === false ? 'Inativo' : 'Ativo'
+          ];
+        });
+        App.Store.exportCSV('equipa_' + D.todayISO() + '.csv', headers, rows);
+        App.UI.toast('Lista da equipa exportada para CSV.', 'success');
+      });
+    }
+
+    var expXlsx = container.querySelector('#team-export-xlsx');
+    if (expXlsx) {
+      expXlsx.addEventListener('click', async function () {
+        try {
+          var year = D.parseISO(D.todayISO()).getFullYear();
+          await App.XlsxExport.exportTeamXLSX(getFilteredTeamMembers(teamFilters), formatTeamFiltersSummary(teamFilters), year);
+          App.UI.toast('Lista da equipa exportada para XLSX.', 'success');
+        } catch (err) {
+          App.UI.toast('Erro ao exportar XLSX: ' + err.message, 'error');
+        }
+      });
+    }
+
+    var expPdf = container.querySelector('#team-export-pdf');
+    if (expPdf) {
+      expPdf.addEventListener('click', function () {
+        App.Modals.openTeamExportModal(teamFilters);
+      });
+    }
+
+    var addBtn = container.querySelector('#btn-add-member');
+    if (addBtn) addBtn.addEventListener('click', function () { App.Modals.openMemberModal(null); });
+
+    container.querySelectorAll('[data-edit-member]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        App.Modals.openMemberModal(btn.getAttribute('data-edit-member'));
+      });
+    });
+  }
+
+  function bindSettings(container) {
+    container.querySelectorAll('.rule-input').forEach(function (inp) {
+      inp.addEventListener('change', async function () {
+        try {
+          await App.Store.saveCoverageRule(
+            inp.getAttribute('data-rule-sector'),
+            inp.getAttribute('data-rule-cat'),
+            Number(inp.value)
+          );
+          App.UI.toast('Regra de cobertura atualizada.', 'success');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    });
+
+    var addHol = container.querySelector('#btn-add-holiday');
+    if (addHol) {
+      addHol.addEventListener('click', async function () {
+        var dateEl = container.querySelector('#hol-date');
+        var nameEl = container.querySelector('#hol-name');
+        if (!dateEl.value || !nameEl.value.trim()) {
+          App.UI.toast('Indique a data e o nome do feriado.', 'warning');
+          return;
+        }
+        var current = (App.Store.getState().settings.customHolidays || []).slice();
+        current.push({ date: dateEl.value, name: nameEl.value.trim() });
+        try {
+          await App.Store.updateSettings({ customHolidays: current });
+          App.UI.toast('Feriado municipal adicionado.', 'success');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    container.querySelectorAll('[data-del-holiday]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var targetDate = btn.getAttribute('data-del-holiday');
+        var next = (App.Store.getState().settings.customHolidays || []).filter(function (h) {
+          return h.date !== targetDate;
+        });
+        try {
+          await App.Store.updateSettings({ customHolidays: next });
+          App.UI.toast('Feriado removido.', 'success');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    });
+
+    var saveCloud = container.querySelector('#btn-save-cloud');
+    if (saveCloud) {
+      saveCloud.addEventListener('click', function () {
+        var url = container.querySelector('#sb-url').value;
+        var key = container.querySelector('#sb-key').value;
+        App.Cloud.saveConfig(url, key);
+        if (url.trim() && key.trim()) {
+          App.UI.toast('Configuração Supabase guardada. Pode iniciar sessão.', 'success');
+          App.Modals.openAuthModal();
+        } else {
+          App.UI.toast('Configuração Supabase removida.', 'info');
+        }
+        App.Router.refresh();
+      });
+    }
+
+    var openLogin = container.querySelector('#btn-open-login');
+    if (openLogin) openLogin.addEventListener('click', function () { App.Modals.openAuthModal(); });
+
+    var pushLocal = container.querySelector('#btn-push-local');
+    if (pushLocal) {
+      pushLocal.addEventListener('click', async function () {
+        try {
+          var seed = App.createSeedData();
+          var localRaw = global.localStorage.getItem(App.CONFIG.STORAGE_KEY);
+          var source = localRaw ? JSON.parse(localRaw) : seed;
+          await App.Cloud.pushLocalDataToCloud(source);
+          await App.Store.refreshFromCloud();
+          App.UI.toast('Dados enviados para a nuvem com sucesso!', 'success');
+        } catch (err) {
+          App.UI.toast('Erro ao enviar dados: ' + err.message, 'error');
+        }
+      });
+    }
+
+    var logoutBtn = container.querySelector('#btn-cloud-logout');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', async function () {
+        await App.Cloud.signOut();
+        App.Store.deactivateCloud();
+        App.UI.toast('Sessão terminada. Voltou ao Modo Local.', 'info');
+      });
+    }
+
+    var expJson = container.querySelector('#btn-export-json');
+    if (expJson) {
+      expJson.addEventListener('click', function () {
+        var json = App.Store.exportBackupJSON();
+        var blob = new Blob([json], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'backup_equipa_' + D.todayISO() + '.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      });
+    }
+
+    var impJson = container.querySelector('#inp-import-json');
+    if (impJson) {
+      impJson.addEventListener('change', function () {
+        var file = impJson.files && impJson.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            App.Store.importBackupJSON(String(reader.result));
+            App.UI.toast('Backup importado com sucesso.', 'success');
+          } catch (err) {
+            App.UI.toast(err.message, 'error');
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    var resetBtn = container.querySelector('#btn-reset-demo');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        if (global.confirm('Repor todos os dados de demonstração locais?')) {
+          App.Store.resetDemoData();
+          App.UI.toast('Dados de demonstração repostos.', 'success');
+        }
+      });
+    }
+  }
+
+  App.Views = App.Views || {};
+  App.Views.Approvals = { render: renderApprovals, bind: bindApprovals };
+  App.Views.Team = {
+    render: renderTeam,
+    bind: bindTeam,
+    getFilteredTeamMembers: getFilteredTeamMembers,
+    formatTeamFiltersSummary: formatTeamFiltersSummary
+  };
+  App.Views.Settings = { render: renderSettings, bind: bindSettings };
+})(window);

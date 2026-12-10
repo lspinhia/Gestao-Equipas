@@ -1,0 +1,20 @@
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Logs & temporary files
+*.log
+*.tmp
+
+# Local data backups & exports (keep private team/absence data out of Git)
+backup_equipa_*.json
+*.csv
+*.xlsx
+*.pdf
+
+# Local environment / secrets
+.env
+.env.*

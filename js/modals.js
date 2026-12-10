@@ -1,0 +1,484 @@
+(function (global) {
+  'use strict';
+
+  var App = global.App = global.App || {};
+  var D = App.Dates;
+
+  function getRoot() {
+    return document.getElementById('modal-root');
+  }
+
+  function closeModal() {
+    var root = getRoot();
+    if (!root) return;
+    root.classList.add('hidden');
+    root.innerHTML = '';
+  }
+
+  function openModalHtml(title, bodyHtml, footerHtml) {
+    var root = getRoot();
+    root.innerHTML = (
+      '<div class="modal-card">' +
+      '  <div class="modal-header"><h3>' + App.escapeHtml(title) + '</h3><button type="button" class="icon-btn" id="modal-close-x" aria-label="Fechar">✕</button></div>' +
+      '  <div class="modal-body">' + bodyHtml + '</div>' +
+      (footerHtml ? '<div class="modal-footer">' + footerHtml + '</div>' : '') +
+      '</div>'
+    );
+    root.classList.remove('hidden');
+    var closeBtn = root.querySelector('#modal-close-x');
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    root.onclick = function (e) {
+      if (e.target === root) closeModal();
+    };
+  }
+
+  function openAbsenceModal(opts) {
+    opts = opts || {};
+    var state = App.Store.getState();
+    var user = App.Store.getCurrentUser();
+    var existing = opts.absenceId ? state.absences.find(function (a) { return a.id === opts.absenceId; }) : null;
+    var isNew = !existing;
+
+    if (isNew && !App.Store.Permissions.canCreateAbsence()) {
+      App.UI.toast('O perfil Consulta não permite registar ausências.', 'warning');
+      return;
+    }
+
+    var canEdit = isNew ? true : App.Store.Permissions.canEditAbsence(existing);
+    var canDelete = existing ? App.Store.Permissions.canDeleteAbsence(existing) : false;
+    var canApprove = existing ? App.Store.Permissions.canApproveAbsence(existing) : false;
+
+    var allowedMembers = isNew ? App.Store.Permissions.getAllowedTargetMembers() : App.Store.getActiveMembers();
+    var defaultMemberId = existing
+      ? existing.memberId
+      : (opts.memberId && App.Store.Permissions.canCreateForMember(opts.memberId) ? opts.memberId : (allowedMembers[0] ? allowedMembers[0].id : user.id));
+
+    var startVal = existing ? existing.startDate : (opts.startDate || D.todayISO());
+    var endVal = existing ? existing.endDate : (opts.endDate || startVal);
+    var periodVal = existing ? existing.period : 'full';
+    var reasonVal = existing ? existing.reason : 'Férias';
+    var notesVal = existing ? (existing.notes || '') : '';
+    var statusVal = existing ? existing.status : (user.role === 'coordenador' ? 'aprovada' : 'pendente');
+
+    var memberOptions = allowedMembers.map(function (m) {
+      return '<option value="' + App.escapeHtml(m.id) + '"' + (m.id === defaultMemberId ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' (' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + ')</option>';
+    }).join('');
+
+    var reasonOptions = App.CONFIG.ABSENCE_REASONS.map(function (r) {
+      return '<option value="' + App.escapeHtml(r.id) + '"' + (r.id === reasonVal ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
+    }).join('');
+
+    var periodOptions = Object.keys(App.CONFIG.PERIODS).map(function (k) {
+      var p = App.CONFIG.PERIODS[k];
+      return '<option value="' + k + '"' + (k === periodVal ? ' selected' : '') + '>' + App.escapeHtml(p.label) + '</option>';
+    }).join('');
+
+    var disableMemberSelect = !canEdit || (isNew && user.role === 'membro') || !isNew;
+    var dis = canEdit ? '' : ' disabled';
+
+    var bodyHtml = (
+      '<form id="abs-form" class="form-grid">' +
+      '  <div class="form-field full">' +
+      '    <label for="abs-member">Pessoa</label>' +
+      '    <select id="abs-member" class="input-select"' + (disableMemberSelect ? ' disabled' : '') + '>' + memberOptions + '</select>' +
+      '  </div>' +
+      '  <div class="form-field"><label for="abs-start">Data Início</label><input type="date" id="abs-start" class="input" value="' + App.escapeHtml(startVal) + '"' + dis + '></div>' +
+      '  <div class="form-field"><label for="abs-end">Data Fim</label><input type="date" id="abs-end" class="input" value="' + App.escapeHtml(endVal) + '"' + dis + '></div>' +
+      '  <div class="form-field"><label for="abs-reason">Razão da Ausência</label><select id="abs-reason" class="input-select"' + dis + '>' + reasonOptions + '</select></div>' +
+      '  <div class="form-field"><label for="abs-period">Período</label><select id="abs-period" class="input-select"' + dis + '>' + periodOptions + '</select></div>' +
+      (user.role === 'coordenador' && canEdit ? (
+        '<div class="form-field full"><label for="abs-status">Estado</label><select id="abs-status" class="input-select">' +
+        '<option value="aprovada"' + (statusVal === 'aprovada' ? ' selected' : '') + '>Aprovada</option>' +
+        '<option value="pendente"' + (statusVal === 'pendente' ? ' selected' : '') + '>Pendente</option>' +
+        '<option value="rejeitada"' + (statusVal === 'rejeitada' ? ' selected' : '') + '>Rejeitada</option>' +
+        '</select></div>'
+      ) : '') +
+      '  <div class="form-field full"><label for="abs-notes">Observações</label><textarea id="abs-notes" class="textarea" placeholder="Notas opcionais..."' + dis + '>' + App.escapeHtml(notesVal) + '</textarea></div>' +
+      '</form>' +
+      '<div id="abs-preview-box" class="stack-md"></div>'
+    );
+
+    var leftBtns = [];
+    if (canDelete) leftBtns.push('<button type="button" class="btn btn-danger btn-sm" id="abs-delete">Eliminar</button>');
+    if (canApprove) {
+      leftBtns.push('<button type="button" class="btn btn-success btn-sm" id="abs-approve">Aprovar</button>');
+      leftBtns.push('<button type="button" class="btn btn-secondary btn-sm" id="abs-reject">Rejeitar</button>');
+    }
+
+    var rightBtns = ['<button type="button" class="btn btn-secondary" id="abs-cancel">Fechar</button>'];
+    if (canEdit) {
+      var saveLabel = isNew && user.role === 'membro' ? 'Submeter Pedido' : 'Guardar';
+      rightBtns.push('<button type="button" class="btn btn-primary" id="abs-save">' + saveLabel + '</button>');
+    }
+
+    var footerHtml = '<div style="display:flex;gap:8px;">' + leftBtns.join('') + '</div><div style="display:flex;gap:8px;">' + rightBtns.join('') + '</div>';
+
+    openModalHtml(isNew ? 'Nova Ausência / Pedido' : (canEdit ? 'Editar Ausência' : 'Detalhes da Ausência'), bodyHtml, footerHtml);
+
+    var root = getRoot();
+    function updatePreview() {
+      var mId = root.querySelector('#abs-member').value;
+      var sDate = root.querySelector('#abs-start').value;
+      var eDate = root.querySelector('#abs-end').value;
+      var per = root.querySelector('#abs-period').value;
+      var reas = root.querySelector('#abs-reason').value;
+      var box = root.querySelector('#abs-preview-box');
+
+      if (!sDate || !eDate || sDate > eDate) {
+        box.innerHTML = '<div class="banner banner-danger"><div>A data de fim deve ser igual ou posterior à data de início.</div></div>';
+        return;
+      }
+
+      var customHolidays = App.Store.getState().settings.customHolidays || [];
+      var calc = D.calculateAbsenceDays({ startDate: sDate, endDate: eDate, period: per }, customHolidays);
+      var vac = App.Store.getMemberVacationBalance(mId, Number(sDate.slice(0, 4)));
+
+      var vacInfo = '';
+      if (reas === 'Férias') {
+        var after = vac.remainingDays - calc.workingDays;
+        vacInfo = '<br><strong>Férias (' + vac.year + '):</strong> Disponíveis agora: ' + D.formatNumberPT(vac.remainingDays) + 'd · Após este pedido: <strong>' + D.formatNumberPT(after) + 'd</strong>';
+      }
+
+      var simAlerts = App.Store.simulateAbsenceAlerts({
+        id: existing ? existing.id : 'tmp-preview',
+        memberId: mId,
+        startDate: sDate,
+        endDate: eDate,
+        period: per,
+        reason: reas,
+        status: 'aprovada'
+      });
+
+      var alertHtml = simAlerts.length > 0
+        ? '<div class="banner banner-warning"><div><strong>⚠ Alerta de Cobertura Mínima (' + simAlerts.length + '):</strong> ' +
+          simAlerts.slice(0, 3).map(function (al) {
+            return D.formatDatePT(al.date) + ' · ' + al.sector + ' (' + (al.category === 'TOTAL' ? 'Total' : al.category) + ': ' + D.formatNumberPT(al.actualPresent) + '/' + al.minPresent + ')';
+          }).join('; ') + (simAlerts.length > 3 ? '...' : '') + '</div></div>'
+        : '';
+
+      box.innerHTML = (
+        '<div class="banner banner-info"><div>' +
+        '<strong>Duração calculada:</strong> ' + D.formatNumberPT(calc.workingDays) + ' dia(s) útil(eis) (' + D.formatNumberPT(calc.calendarDays) + ' de calendário, excluindo fins-de-semana e feriados PT).' +
+        vacInfo +
+        '</div></div>' + alertHtml
+      );
+    }
+
+    ['#abs-member', '#abs-start', '#abs-end', '#abs-period', '#abs-reason'].forEach(function (sel) {
+      var el = root.querySelector(sel);
+      if (el) el.addEventListener('change', updatePreview);
+    });
+    updatePreview();
+
+    root.querySelector('#abs-cancel').addEventListener('click', closeModal);
+
+    var saveBtn = root.querySelector('#abs-save');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', async function () {
+        var statusEl = root.querySelector('#abs-status');
+        try {
+          await App.Store.saveAbsence({
+            id: existing ? existing.id : null,
+            memberId: root.querySelector('#abs-member').value,
+            startDate: root.querySelector('#abs-start').value,
+            endDate: root.querySelector('#abs-end').value,
+            period: root.querySelector('#abs-period').value,
+            reason: root.querySelector('#abs-reason').value,
+            notes: root.querySelector('#abs-notes').value,
+            status: statusEl ? statusEl.value : undefined
+          });
+          closeModal();
+          App.UI.toast(isNew ? 'Ausência registada com sucesso.' : 'Ausência atualizada.', 'success');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    var delBtn = root.querySelector('#abs-delete');
+    if (delBtn) {
+      delBtn.addEventListener('click', async function () {
+        if (!global.confirm('Tem a certeza que pretende eliminar este registo?')) return;
+        try {
+          await App.Store.deleteAbsence(existing.id);
+          closeModal();
+          App.UI.toast('Registo eliminado.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    var appBtn = root.querySelector('#abs-approve');
+    if (appBtn) {
+      appBtn.addEventListener('click', async function () {
+        try {
+          await App.Store.decideAbsence(existing.id, 'aprovada', '');
+          closeModal();
+          App.UI.toast('Pedido aprovado.', 'success');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    var rejBtn = root.querySelector('#abs-reject');
+    if (rejBtn) {
+      rejBtn.addEventListener('click', async function () {
+        var note = global.prompt('Motivo da rejeição (opcional):', '') || '';
+        try {
+          await App.Store.decideAbsence(existing.id, 'rejeitada', note);
+          closeModal();
+          App.UI.toast('Pedido rejeitado.', 'warning');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+  }
+
+  function openMemberModal(memberId) {
+    var existing = memberId ? App.Store.getMemberById(memberId) : null;
+    var isNew = !existing;
+    var m = existing || {
+      title: 'Dr.',
+      name: '',
+      email: '',
+      sector: '1-D',
+      category: 'Especialista',
+      specialty: App.CONFIG.DEFAULT_SPECIALTY,
+      role: 'membro',
+      vacationQuota: 22,
+      stayStartDate: '',
+      stayEndDate: '',
+      active: true
+    };
+
+    var titleOpts = App.CONFIG.TITLES.map(function (t) {
+      return '<option value="' + App.escapeHtml(t) + '"' + ((m.title || 'Outro(a)') === t ? ' selected' : '') + '>' + App.escapeHtml(t) + '</option>';
+    }).join('');
+    var sectorOpts = App.CONFIG.SECTORS.map(function (s) {
+      return '<option value="' + App.escapeHtml(s.id) + '"' + (m.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+    }).join('');
+    var catOpts = App.CONFIG.CATEGORIES.map(function (c) {
+      return '<option value="' + App.escapeHtml(c.id) + '"' + (m.category === c.id ? ' selected' : '') + '>' + App.escapeHtml(c.label) + '</option>';
+    }).join('');
+    var currentSpec = m.specialty || App.CONFIG.DEFAULT_SPECIALTY;
+    var specList = App.CONFIG.MEDICAL_SPECIALTIES.slice();
+    if (specList.indexOf(currentSpec) < 0) specList.unshift(currentSpec);
+    var specOpts = specList.map(function (sp) {
+      return '<option value="' + App.escapeHtml(sp) + '"' + (currentSpec === sp ? ' selected' : '') + '>' + App.escapeHtml(sp) + '</option>';
+    }).join('');
+    var roleOpts = Object.keys(App.CONFIG.ROLES).map(function (k) {
+      var r = App.CONFIG.ROLES[k];
+      return '<option value="' + k + '"' + (m.role === k ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
+    }).join('');
+
+    var bodyHtml = (
+      '<form class="form-grid">' +
+      '  <div class="form-field"><label for="mem-title">Título</label><select id="mem-title" class="input-select">' + titleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="mem-name">Nome</label><input type="text" id="mem-name" class="input" value="' + App.escapeHtml(m.name) + '" placeholder="Ex.: Ana Silva"></div>' +
+      '  <div class="form-field full"><label for="mem-email">Email (para login na nuvem)</label><input type="email" id="mem-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="ana.silva@equipa.pt"></div>' +
+      '  <div class="form-field"><label for="mem-sector">Sector</label><select id="mem-sector" class="input-select">' + sectorOpts + '</select></div>' +
+      '  <div class="form-field"><label for="mem-category">Categoria</label><select id="mem-category" class="input-select">' + catOpts + '</select></div>' +
+      '  <div class="form-field full"><label for="mem-specialty">Especialidade (Ordem dos Médicos)</label><select id="mem-specialty" class="input-select">' + specOpts + '</select></div>' +
+      '  <div class="form-field"><label for="mem-role">Perfil de Acesso</label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="mem-quota">Plafond Anual Férias (dias)</label><input type="number" id="mem-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
+      '  <div class="form-field"><label for="mem-stay-start">Permanência — Data Início</label><input type="date" id="mem-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
+      '  <div class="form-field"><label for="mem-stay-end">Permanência — Data Fim</label><input type="date" id="mem-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +
+      '  <div class="form-field full"><small style="color:var(--text-light);">Deixe as datas de permanência vazias para elementos permanentes; preencha apenas para colocações temporárias no sector.</small></div>' +
+      '  <div class="form-field full"><label class="checkbox-label"><input type="checkbox" id="mem-active"' + (m.active !== false ? ' checked' : '') + '> Membro ativo</label></div>' +
+      '</form>'
+    );
+
+    var footerHtml = '<div></div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="mem-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="mem-save">Guardar Membro</button></div>';
+
+    openModalHtml(isNew ? 'Adicionar Membro' : 'Editar Membro', bodyHtml, footerHtml);
+
+    var root = getRoot();
+    root.querySelector('#mem-cancel').addEventListener('click', closeModal);
+    root.querySelector('#mem-save').addEventListener('click', async function () {
+      try {
+        await App.Store.saveMember({
+          id: existing ? existing.id : null,
+          userId: existing ? existing.userId : null,
+          title: root.querySelector('#mem-title').value,
+          name: root.querySelector('#mem-name').value,
+          email: root.querySelector('#mem-email').value,
+          sector: root.querySelector('#mem-sector').value,
+          category: root.querySelector('#mem-category').value,
+          specialty: root.querySelector('#mem-specialty').value,
+          role: root.querySelector('#mem-role').value,
+          vacationQuota: Number(root.querySelector('#mem-quota').value),
+          stayStartDate: root.querySelector('#mem-stay-start').value || null,
+          stayEndDate: root.querySelector('#mem-stay-end').value || null,
+          active: root.querySelector('#mem-active').checked
+        });
+        closeModal();
+        App.UI.toast(isNew ? 'Membro adicionado.' : 'Dados do membro atualizados.', 'success');
+      } catch (err) {
+        App.UI.toast(err.message, 'error');
+      }
+    });
+  }
+
+  function openAuthModal() {
+    var mode = 'login';
+    function renderBody() {
+      var isLogin = mode === 'login';
+      var bodyHtml = (
+        '<div class="segmented" style="align-self:flex-start;">' +
+        '  <button type="button" class="segmented-btn' + (isLogin ? ' active' : '') + '" id="auth-tab-login">Entrar</button>' +
+        '  <button type="button" class="segmented-btn' + (!isLogin ? ' active' : '') + '" id="auth-tab-signup">Criar Conta</button>' +
+        '</div>' +
+        '<div class="form-grid">' +
+        '  <div class="form-field full"><label for="auth-email">Email</label><input type="email" id="auth-email" class="input" placeholder="nome@equipa.pt"></div>' +
+        '  <div class="form-field full"><label for="auth-pass">Palavra-passe</label><input type="password" id="auth-pass" class="input" placeholder="Mínimo 6 caracteres"></div>' +
+        '</div>' +
+        '<p style="margin:0;font-size:12px;color:#64748b;">Ao iniciar sessão, a sua conta é associada automaticamente ao seu perfil de membro pelo email.</p>'
+      );
+      var footerHtml = '<div></div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="auth-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="auth-submit">' + (isLogin ? 'Entrar' : 'Criar Conta') + '</button></div>';
+      openModalHtml('Autenticação na Nuvem (Supabase)', bodyHtml, footerHtml);
+
+      var root = getRoot();
+      root.querySelector('#auth-tab-login').addEventListener('click', function () { mode = 'login'; renderBody(); });
+      root.querySelector('#auth-tab-signup').addEventListener('click', function () { mode = 'signup'; renderBody(); });
+      root.querySelector('#auth-cancel').addEventListener('click', closeModal);
+      root.querySelector('#auth-submit').addEventListener('click', async function () {
+        var email = root.querySelector('#auth-email').value.trim();
+        var pass = root.querySelector('#auth-pass').value;
+        if (!email || !pass) {
+          App.UI.toast('Preencha email e palavra-passe.', 'warning');
+          return;
+        }
+        try {
+          if (mode === 'login') {
+            var res = await App.Cloud.signIn(email, pass);
+            await App.Store.activateCloudSession(res.user);
+            closeModal();
+            App.UI.toast('Sessão iniciada na nuvem!', 'success');
+          } else {
+            var resUp = await App.Cloud.signUp(email, pass);
+            if (resUp.session && resUp.user) {
+              await App.Store.activateCloudSession(resUp.user);
+              closeModal();
+              App.UI.toast('Conta criada e ligada com sucesso!', 'success');
+            } else {
+              closeModal();
+              App.UI.toast('Conta criada! Verifique o seu email para confirmar.', 'info');
+            }
+          }
+        } catch (err) {
+          App.UI.toast('Erro de autenticação: ' + err.message, 'error');
+        }
+      });
+    }
+    renderBody();
+  }
+
+  function openTeamExportModal(initialFilters) {
+    var flt = Object.assign({
+      sector: 'ALL',
+      category: 'ALL',
+      role: 'ALL',
+      specialty: 'ALL',
+      status: 'ALL'
+    }, initialFilters || {});
+
+    var state = App.Store.getState();
+    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
+      return '<option value="' + App.escapeHtml(s.id) + '"' + (flt.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+    }).join('');
+    var catOpts = '<option value="ALL">Todas as Categorias</option>' + App.CONFIG.CATEGORIES.map(function (c) {
+      return '<option value="' + App.escapeHtml(c.id) + '"' + (flt.category === c.id ? ' selected' : '') + '>' + App.escapeHtml(c.label) + '</option>';
+    }).join('');
+    var roleOpts = '<option value="ALL">Todas as Funções</option>' + Object.keys(App.CONFIG.ROLES).map(function (k) {
+      var r = App.CONFIG.ROLES[k];
+      return '<option value="' + k + '"' + (flt.role === k ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
+    }).join('');
+    var specsPresent = {};
+    state.members.forEach(function (m) { specsPresent[m.specialty || App.CONFIG.DEFAULT_SPECIALTY] = true; });
+    App.CONFIG.MEDICAL_SPECIALTIES.forEach(function (sp) { specsPresent[sp] = true; });
+    var specList = Object.keys(specsPresent).sort(function (a, b) { return a.localeCompare(b, 'pt'); });
+    var specOpts = '<option value="ALL">Todas as Especialidades</option>' + specList.map(function (sp) {
+      return '<option value="' + App.escapeHtml(sp) + '"' + (flt.specialty === sp ? ' selected' : '') + '>' + App.escapeHtml(sp) + '</option>';
+    }).join('');
+    var statusOpts = '<option value="ALL"' + (flt.status === 'ALL' ? ' selected' : '') + '>Todos os Estados</option>' +
+      '<option value="active"' + (flt.status === 'active' ? ' selected' : '') + '>Ativos</option>' +
+      '<option value="inactive"' + (flt.status === 'inactive' ? ' selected' : '') + '>Inativos</option>';
+
+    var bodyHtml = (
+      '<form class="form-grid">' +
+      '  <div class="form-field"><label for="texp-sector">Sector</label><select id="texp-sector" class="input-select">' + sectorOpts + '</select></div>' +
+      '  <div class="form-field"><label for="texp-category">Categoria</label><select id="texp-category" class="input-select">' + catOpts + '</select></div>' +
+      '  <div class="form-field"><label for="texp-role">Função (Perfil)</label><select id="texp-role" class="input-select">' + roleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="texp-status">Estado</label><select id="texp-status" class="input-select">' + statusOpts + '</select></div>' +
+      '  <div class="form-field full"><label for="texp-specialty">Especialidade</label><select id="texp-specialty" class="input-select">' + specOpts + '</select></div>' +
+      '</form>' +
+      '<div id="texp-preview" class="banner banner-info"></div>'
+    );
+
+    var footerHtml = '<div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      '<button type="button" class="btn btn-secondary" id="texp-cancel">Fechar</button>' +
+      '<button type="button" class="btn btn-secondary" id="texp-xlsx">Gerar XLSX</button>' +
+      '<button type="button" class="btn btn-primary" id="texp-pdf">Gerar PDF</button>' +
+      '</div>';
+
+    openModalHtml('Exportar Lista da Equipa', bodyHtml, footerHtml);
+
+    var root = getRoot();
+    function readFilters() {
+      return {
+        sector: root.querySelector('#texp-sector').value,
+        category: root.querySelector('#texp-category').value,
+        role: root.querySelector('#texp-role').value,
+        specialty: root.querySelector('#texp-specialty').value,
+        status: root.querySelector('#texp-status').value
+      };
+    }
+    function refreshPreview() {
+      var cur = readFilters();
+      var list = App.Views.Team.getFilteredTeamMembers(cur);
+      root.querySelector('#texp-preview').innerHTML = '<div><strong>' + list.length + ' elemento(s)</strong> correspondem aos critérios selecionados.</div>';
+    }
+
+    ['#texp-sector', '#texp-category', '#texp-role', '#texp-specialty', '#texp-status'].forEach(function (sel) {
+      root.querySelector(sel).addEventListener('change', refreshPreview);
+    });
+    refreshPreview();
+
+    root.querySelector('#texp-cancel').addEventListener('click', closeModal);
+    root.querySelector('#texp-pdf').addEventListener('click', function () {
+      try {
+        var cur = readFilters();
+        var list = App.Views.Team.getFilteredTeamMembers(cur);
+        var year = D.parseISO(D.todayISO()).getFullYear();
+        App.PdfExport.exportTeamPDF(list, App.Views.Team.formatTeamFiltersSummary(cur), year);
+        closeModal();
+        App.UI.toast('PDF da equipa gerado com sucesso.', 'success');
+      } catch (err) {
+        App.UI.toast('Erro ao gerar PDF: ' + err.message, 'error');
+      }
+    });
+    root.querySelector('#texp-xlsx').addEventListener('click', async function () {
+      try {
+        var cur = readFilters();
+        var list = App.Views.Team.getFilteredTeamMembers(cur);
+        var year = D.parseISO(D.todayISO()).getFullYear();
+        await App.XlsxExport.exportTeamXLSX(list, App.Views.Team.formatTeamFiltersSummary(cur), year);
+        closeModal();
+        App.UI.toast('XLSX da equipa gerado com sucesso.', 'success');
+      } catch (err) {
+        App.UI.toast('Erro ao gerar XLSX: ' + err.message, 'error');
+      }
+    });
+  }
+
+  App.Modals = {
+    closeModal: closeModal,
+    openAbsenceModal: openAbsenceModal,
+    openMemberModal: openMemberModal,
+    openAuthModal: openAuthModal,
+    openTeamExportModal: openTeamExportModal
+  };
+})(window);

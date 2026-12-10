@@ -1,0 +1,1055 @@
+(function (global) {
+  'use strict';
+
+  var App = global.App = global.App || {};
+  var D = App.Dates;
+
+  var listeners = [];
+  var state = {
+    mode: 'local', // 'local' | 'cloud'
+    cloudUser: null,
+    members: [],
+    absences: [],
+    coverageRules: [],
+    settings: {
+      customHolidays: [],
+      alertOnlyWorkingDays: true
+    },
+    demoUserId: 'm-01'
+  };
+
+  function notify() {
+    for (var i = 0; i < listeners.length; i++) {
+      try {
+        listeners[i](state);
+      } catch (e) {
+        console.error('Store listener error:', e);
+      }
+    }
+  }
+
+  function saveLocal() {
+    if (state.mode !== 'local') return;
+    try {
+      global.localStorage.setItem(App.CONFIG.STORAGE_KEY, JSON.stringify({
+        members: state.members,
+        absences: state.absences,
+        coverageRules: state.coverageRules,
+        settings: state.settings,
+        demoUserId: state.demoUserId
+      }));
+    } catch (e) {
+      console.error('Erro ao guardar localStorage:', e);
+    }
+  }
+
+  function normalizeMember(m) {
+    var title = m.title || '';
+    var name = (m.name || '').trim();
+    if (!title) {
+      var prefixes = ['Dr.ª ', 'Dr. ', 'Prof.ª ', 'Prof. ', 'Enf.ª ', 'Enf.º ', 'Aluno(a) '];
+      for (var i = 0; i < prefixes.length; i++) {
+        if (name.indexOf(prefixes[i]) === 0) {
+          title = prefixes[i].trim();
+          name = name.slice(prefixes[i].length).trim();
+          break;
+        }
+      }
+      if (!title) title = 'Outro(a)';
+    }
+    return Object.assign({}, m, {
+      title: title,
+      name: name,
+      specialty: m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+      stayStartDate: m.stayStartDate || null,
+      stayEndDate: m.stayEndDate || null
+    });
+  }
+
+  function loadLocal() {
+    try {
+      var raw = global.localStorage.getItem(App.CONFIG.STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.members) && parsed.members.length > 0) {
+          state.members = parsed.members.map(normalizeMember);
+          state.absences = parsed.absences || [];
+          state.coverageRules = parsed.coverageRules || [];
+          state.settings = parsed.settings || { customHolidays: [], alertOnlyWorkingDays: true };
+          state.demoUserId = parsed.demoUserId || parsed.members[0].id;
+          return true;
+        }
+      }
+    } catch (e) {
+      console.warn('Falha ao ler localStorage, a usar dados iniciais.', e);
+    }
+    var seed = App.createSeedData();
+    state.members = seed.members.map(normalizeMember);
+    state.absences = seed.absences;
+    state.coverageRules = seed.coverageRules;
+    state.settings = seed.settings;
+    state.demoUserId = seed.demoUserId;
+    saveLocal();
+    return false;
+  }
+
+  async function init() {
+    loadLocal();
+    if (App.Cloud.isConfigured() && App.Cloud.isSdkAvailable()) {
+      App.Cloud.initClient();
+      try {
+        var session = await App.Cloud.getSession();
+        if (session && session.user) {
+          await activateCloudSession(session.user);
+        }
+      } catch (e) {
+        console.warn('Sessão Supabase indisponível, mantém modo local:', e);
+      }
+    }
+    notify();
+  }
+
+  async function activateCloudSession(user) {
+    state.mode = 'cloud';
+    state.cloudUser = user;
+    try {
+      await App.Cloud.claimProfile();
+    } catch (e) {
+      // Ignorar se já associado ou se não existir
+    }
+    await refreshFromCloud();
+    App.Cloud.subscribeRealtime(function () {
+      refreshFromCloud();
+    });
+  }
+
+  async function refreshFromCloud() {
+    if (state.mode !== 'cloud') return;
+    var data = await App.Cloud.fetchAllData();
+    state.members = (data.members || []).map(normalizeMember);
+    state.absences = data.absences;
+    state.coverageRules = data.coverageRules;
+    state.settings = data.settings;
+    notify();
+  }
+
+  function deactivateCloud() {
+    App.Cloud.unsubscribeRealtime();
+    state.mode = 'local';
+    state.cloudUser = null;
+    loadLocal();
+    notify();
+  }
+
+  function getCurrentUser() {
+    if (state.mode === 'cloud' && state.cloudUser) {
+      var byUid = state.members.find(function (m) { return m.userId === state.cloudUser.id; });
+      if (byUid) return byUid;
+      var email = (state.cloudUser.email || '').toLowerCase();
+      var byEmail = state.members.find(function (m) { return (m.email || '').toLowerCase() === email; });
+      if (byEmail) return byEmail;
+      return {
+        id: 'cloud-guest',
+        name: state.cloudUser.email || 'Utilizador',
+        email: state.cloudUser.email || '',
+        sector: 'Coordenação',
+        category: 'Outro',
+        role: 'consulta',
+        vacationQuota: 22,
+        active: true
+      };
+    }
+    return state.members.find(function (m) { return m.id === state.demoUserId; }) ||
+      state.members[0] ||
+      { id: 'fallback', name: 'Coordenador', role: 'coordenador', sector: 'Coordenação', category: 'Especialista', vacationQuota: 22, active: true };
+  }
+
+  function setDemoUser(memberId) {
+    state.demoUserId = memberId;
+    saveLocal();
+    notify();
+  }
+
+  function getMemberById(id) {
+    return state.members.find(function (m) { return m.id === id; }) || null;
+  }
+
+  function getActiveMembers() {
+    return state.members.filter(function (m) { return m.active !== false; });
+  }
+
+  // Motor de Permissões
+  var Permissions = {
+    canManageTeam: function () {
+      return getCurrentUser().role === 'coordenador';
+    },
+    canManageSettings: function () {
+      return getCurrentUser().role === 'coordenador';
+    },
+    canCreateAbsence: function () {
+      var role = getCurrentUser().role;
+      return role === 'coordenador' || role === 'gestor_sector' || role === 'membro';
+    },
+    canCreateForMember: function (targetMemberId) {
+      var user = getCurrentUser();
+      if (user.role === 'coordenador') return true;
+      if (user.role === 'gestor_sector') {
+        var m = getMemberById(targetMemberId);
+        return !!(m && m.sector === user.sector);
+      }
+      if (user.role === 'membro') {
+        return targetMemberId === user.id;
+      }
+      return false;
+    },
+    canEditAbsence: function (absence) {
+      var user = getCurrentUser();
+      if (!absence) return false;
+      if (user.role === 'coordenador') return true;
+      if (user.role === 'gestor_sector') {
+        var m = getMemberById(absence.memberId);
+        return !!(m && m.sector === user.sector);
+      }
+      if (user.role === 'membro') {
+        return absence.memberId === user.id && absence.status === 'pendente';
+      }
+      return false;
+    },
+    canDeleteAbsence: function (absence) {
+      return Permissions.canEditAbsence(absence);
+    },
+    canApproveAbsence: function (absence) {
+      var user = getCurrentUser();
+      if (!absence || absence.status !== 'pendente') return false;
+      if (user.role === 'coordenador') return true;
+      if (user.role === 'gestor_sector') {
+        var m = getMemberById(absence.memberId);
+        // Gestor de sector aprova membros do seu sector (mas pedidos do próprio gestor vão ao coordenador)
+        return !!(m && m.sector === user.sector && m.id !== user.id);
+      }
+      return false;
+    },
+    canViewApprovalsTab: function () {
+      var role = getCurrentUser().role;
+      return role !== 'consulta';
+    },
+    getAllowedTargetMembers: function () {
+      var user = getCurrentUser();
+      var active = getActiveMembers();
+      if (user.role === 'coordenador') return active;
+      if (user.role === 'gestor_sector') {
+        return active.filter(function (m) { return m.sector === user.sector; });
+      }
+      if (user.role === 'membro') {
+        return active.filter(function (m) { return m.id === user.id; });
+      }
+      return [];
+    }
+  };
+
+  // Mutações
+  async function saveAbsence(payload) {
+    var user = getCurrentUser();
+    var isNew = !payload.id;
+    if (isNew && !Permissions.canCreateForMember(payload.memberId)) {
+      throw new Error('Sem permissão para registar ausência para este membro.');
+    }
+    if (!isNew) {
+      var existing = state.absences.find(function (a) { return a.id === payload.id; });
+      if (!existing || !Permissions.canEditAbsence(existing)) {
+        throw new Error('Sem permissão para editar esta ausência.');
+      }
+    }
+    if (!payload.startDate || !payload.endDate || payload.startDate > payload.endDate) {
+      throw new Error('O intervalo de datas é inválido.');
+    }
+
+    var targetMember = getMemberById(payload.memberId);
+    var status = payload.status;
+    if (isNew) {
+      if (user.role === 'coordenador') {
+        status = payload.status || 'aprovada';
+      } else if (user.role === 'gestor_sector') {
+        status = (targetMember && targetMember.id !== user.id && targetMember.sector === user.sector)
+          ? (payload.status || 'aprovada')
+          : 'pendente';
+      } else {
+        status = 'pendente';
+      }
+    } else if (user.role === 'membro') {
+      status = 'pendente';
+    }
+
+    var record = {
+      id: payload.id || App.uuid(),
+      memberId: payload.memberId,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+      period: payload.period || 'full',
+      reason: payload.reason || 'Férias',
+      status: status,
+      notes: (payload.notes || '').trim(),
+      decisionNote: payload.decisionNote || '',
+      decidedAt: payload.decidedAt || null
+    };
+
+    if (state.mode === 'cloud') {
+      record = await App.Cloud.upsertAbsence(record);
+    }
+
+    var idx = state.absences.findIndex(function (a) { return a.id === record.id; });
+    if (idx >= 0) state.absences[idx] = record;
+    else state.absences.unshift(record);
+
+    saveLocal();
+    notify();
+    return record;
+  }
+
+  async function decideAbsence(id, newStatus, decisionNote) {
+    var existing = state.absences.find(function (a) { return a.id === id; });
+    if (!existing) throw new Error('Registo não encontrado.');
+    if (!Permissions.canApproveAbsence(existing)) {
+      throw new Error('Sem permissão para aprovar/rejeitar este pedido.');
+    }
+    var updated = Object.assign({}, existing, {
+      status: newStatus,
+      decisionNote: (decisionNote || '').trim(),
+      decidedAt: new Date().toISOString()
+    });
+    if (state.mode === 'cloud') {
+      updated = await App.Cloud.upsertAbsence(updated);
+    }
+    var idx = state.absences.findIndex(function (a) { return a.id === id; });
+    if (idx >= 0) state.absences[idx] = updated;
+    saveLocal();
+    notify();
+    return updated;
+  }
+
+  async function deleteAbsence(id) {
+    var existing = state.absences.find(function (a) { return a.id === id; });
+    if (!existing || !Permissions.canDeleteAbsence(existing)) {
+      throw new Error('Sem permissão para eliminar esta ausência.');
+    }
+    if (state.mode === 'cloud') {
+      await App.Cloud.deleteAbsence(id);
+    }
+    state.absences = state.absences.filter(function (a) { return a.id !== id; });
+    saveLocal();
+    notify();
+  }
+
+  async function saveMember(payload) {
+    if (!Permissions.canManageTeam()) {
+      throw new Error('Apenas o Coordenador pode gerir a equipa.');
+    }
+    if (!payload.name || !payload.name.trim()) {
+      throw new Error('O nome é obrigatório.');
+    }
+    var stayStart = payload.stayStartDate ? String(payload.stayStartDate).trim() : null;
+    var stayEnd = payload.stayEndDate ? String(payload.stayEndDate).trim() : null;
+    if (stayStart && stayEnd && stayEnd < stayStart) {
+      throw new Error('A data de fim do período de permanência deve ser igual ou posterior à data de início.');
+    }
+    var record = normalizeMember({
+      id: payload.id || App.uuid(),
+      userId: payload.userId || null,
+      title: payload.title || 'Outro(a)',
+      name: payload.name.trim(),
+      email: (payload.email || '').trim().toLowerCase(),
+      sector: payload.sector,
+      category: payload.category,
+      specialty: payload.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+      role: payload.role || 'membro',
+      vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
+      stayStartDate: stayStart || null,
+      stayEndDate: stayEnd || null,
+      active: payload.active !== false
+    });
+    if (state.mode === 'cloud') {
+      record = normalizeMember(await App.Cloud.upsertMember(record));
+    }
+    var idx = state.members.findIndex(function (m) { return m.id === record.id; });
+    if (idx >= 0) state.members[idx] = record;
+    else state.members.push(record);
+    saveLocal();
+    notify();
+    return record;
+  }
+
+  async function saveCoverageRule(sector, category, minPresent) {
+    if (!Permissions.canManageSettings()) {
+      throw new Error('Apenas o Coordenador pode alterar regras de cobertura.');
+    }
+    var existing = state.coverageRules.find(function (r) {
+      return r.sector === sector && r.category === category;
+    });
+    var rule = {
+      id: existing ? existing.id : App.uuid(),
+      sector: sector,
+      category: category,
+      minPresent: Math.max(0, Number(minPresent) || 0)
+    };
+    if (state.mode === 'cloud') {
+      rule = await App.Cloud.upsertCoverageRule(rule);
+    }
+    if (existing) {
+      existing.minPresent = rule.minPresent;
+    } else {
+      state.coverageRules.push(rule);
+    }
+    saveLocal();
+    notify();
+    return rule;
+  }
+
+  async function updateSettings(partial) {
+    if (!Permissions.canManageSettings()) {
+      throw new Error('Apenas o Coordenador pode alterar definições.');
+    }
+    var next = Object.assign({}, state.settings, partial);
+    if (state.mode === 'cloud') {
+      await App.Cloud.saveSettings(next);
+    }
+    state.settings = next;
+    saveLocal();
+    notify();
+  }
+
+  function resetDemoData() {
+    var seed = App.createSeedData();
+    state.members = seed.members.map(normalizeMember);
+    state.absences = seed.absences;
+    state.coverageRules = seed.coverageRules;
+    state.settings = seed.settings;
+    state.demoUserId = seed.demoUserId;
+    saveLocal();
+    notify();
+  }
+
+  function exportBackupJSON() {
+    return JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      members: state.members,
+      absences: state.absences,
+      coverageRules: state.coverageRules,
+      settings: state.settings
+    }, null, 2);
+  }
+
+  function importBackupJSON(jsonText) {
+    if (state.mode !== 'local') {
+      throw new Error('Importação JSON direta disponível apenas no Modo Local.');
+    }
+    var parsed = JSON.parse(jsonText);
+    if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.absences)) {
+      throw new Error('Ficheiro JSON inválido.');
+    }
+    state.members = parsed.members.map(normalizeMember);
+    state.absences = parsed.absences;
+    state.coverageRules = parsed.coverageRules || state.coverageRules;
+    state.settings = parsed.settings || state.settings;
+    state.demoUserId = (parsed.members[0] && parsed.members[0].id) || state.demoUserId;
+    saveLocal();
+    notify();
+  }
+
+  function isMemberActiveOnDate(member, isoDate) {
+    if (!member || member.active === false) return false;
+    if (member.stayStartDate && isoDate < member.stayStartDate) return false;
+    if (member.stayEndDate && isoDate > member.stayEndDate) return false;
+    return true;
+  }
+
+  function isMemberActiveInRange(member, startIso, endIso) {
+    if (!member || member.active === false) return false;
+    if (member.stayStartDate && member.stayStartDate > endIso) return false;
+    if (member.stayEndDate && member.stayEndDate < startIso) return false;
+    return true;
+  }
+
+  // Cálculos de Presenças, Cobertura e Análises
+  function filterMembers(filters, dateOrRange) {
+    var active = getActiveMembers();
+    return active.filter(function (m) {
+      if (dateOrRange) {
+        if (typeof dateOrRange === 'string') {
+          if (!isMemberActiveOnDate(m, dateOrRange)) return false;
+        } else if (dateOrRange.start && dateOrRange.end) {
+          if (!isMemberActiveInRange(m, dateOrRange.start, dateOrRange.end)) return false;
+        }
+      }
+      if (!filters) return true;
+      if (Array.isArray(filters.sectors)) {
+        if (filters.sectors.indexOf(m.sector) < 0) return false;
+      } else if (filters.sector && filters.sector !== 'ALL' && m.sector !== filters.sector) {
+        return false;
+      }
+      if (filters.category && filters.category !== 'ALL' && m.category !== filters.category) return false;
+      if (filters.memberId && filters.memberId !== 'ALL' && m.id !== filters.memberId) return false;
+      return true;
+    });
+  }
+
+  function getAbsencesOnDay(isoDate, options) {
+    options = options || {};
+    var includePending = !!options.includePending;
+    var reasonFilter = options.reason && options.reason !== 'ALL' ? options.reason : null;
+    var list = [];
+    for (var i = 0; i < state.absences.length; i++) {
+      var a = state.absences[i];
+      if (a.status === 'rejeitada') continue;
+      if (a.status === 'pendente' && !includePending) continue;
+      if (reasonFilter && a.reason !== reasonFilter) continue;
+      if (a.startDate <= isoDate && a.endDate >= isoDate) {
+        list.push(a);
+      }
+    }
+    return list;
+  }
+
+  function evaluateCoverageAlertsForDay(isoDate, memberAbsenceMap, customHolidays) {
+    if (state.settings.alertOnlyWorkingDays !== false && !D.isWorkingDay(isoDate, customHolidays)) {
+      return [];
+    }
+    var active = getActiveMembers().filter(function (m) {
+      return isMemberActiveOnDate(m, isoDate);
+    });
+    var alerts = [];
+    var rules = state.coverageRules || [];
+
+    for (var i = 0; i < rules.length; i++) {
+      var rule = rules[i];
+      if (!rule.minPresent || rule.minPresent <= 0) continue;
+
+      var pool = active.filter(function (m) {
+        if (m.sector !== rule.sector) return false;
+        if (rule.category !== 'TOTAL' && m.category !== rule.category) return false;
+        return true;
+      });
+      if (pool.length === 0) continue;
+
+      var presentFTE = 0;
+      var presentFull = 0;
+      for (var j = 0; j < pool.length; j++) {
+        var absList = memberAbsenceMap[pool[j].id] || [];
+        var absentFactor = 0;
+        var hasMorning = false;
+        var hasAfternoon = false;
+        for (var k = 0; k < absList.length; k++) {
+          if (absList[k].period === 'full') { absentFactor = 1; break; }
+          if (absList[k].period === 'morning') hasMorning = true;
+          if (absList[k].period === 'afternoon') hasAfternoon = true;
+        }
+        if (absentFactor < 1) {
+          if (hasMorning && hasAfternoon) absentFactor = 1;
+          else if (hasMorning || hasAfternoon) absentFactor = 0.5;
+        }
+        var pres = 1 - absentFactor;
+        presentFTE += pres;
+        if (pres > 0) presentFull += pres;
+      }
+
+      if (presentFTE < rule.minPresent) {
+        alerts.push({
+          date: isoDate,
+          sector: rule.sector,
+          category: rule.category,
+          minPresent: rule.minPresent,
+          actualPresent: presentFTE,
+          totalInGroup: pool.length
+        });
+      }
+    }
+    return alerts;
+  }
+
+  function getDaySnapshot(isoDate, options) {
+    options = options || {};
+    var customHolidays = state.settings.customHolidays || [];
+    var holiday = D.getHoliday(isoDate, customHolidays);
+    var weekend = D.isWeekend(isoDate);
+
+    // Mapa global de ausências (sem filtros de sector/categoria/pessoa para alertas de cobertura fiáveis)
+    var allAbsencesDay = getAbsencesOnDay(isoDate, { includePending: options.includePending });
+    var globalMemberAbsMap = {};
+    for (var i = 0; i < allAbsencesDay.length; i++) {
+      var ab = allAbsencesDay[i];
+      if (!globalMemberAbsMap[ab.memberId]) globalMemberAbsMap[ab.memberId] = [];
+      globalMemberAbsMap[ab.memberId].push(ab);
+    }
+
+    var filteredAbsencesDay = getAbsencesOnDay(isoDate, {
+      includePending: options.includePending,
+      reason: options.reason
+    });
+    var filteredMemberAbsMap = {};
+    for (var j = 0; j < filteredAbsencesDay.length; j++) {
+      var fab = filteredAbsencesDay[j];
+      if (!filteredMemberAbsMap[fab.memberId]) filteredMemberAbsMap[fab.memberId] = [];
+      filteredMemberAbsMap[fab.memberId].push(fab);
+    }
+
+    var members = filterMembers(options.filters, isoDate);
+
+    var presentByCategory = {};
+    var absentByCategory = {};
+    var partialByCategory = {};
+    var categoryTotals = {};
+    App.CONFIG.CATEGORIES.forEach(function (c) {
+      presentByCategory[c.id] = [];
+      absentByCategory[c.id] = [];
+      partialByCategory[c.id] = [];
+      categoryTotals[c.id] = { total: 0, presentFull: 0, partial: 0, absentFull: 0, presentFTE: 0, absentFTE: 0 };
+    });
+
+    var sectorMatrix = {};
+    App.CONFIG.SECTORS.forEach(function (s) {
+      sectorMatrix[s.id] = { total: 0, presentFTE: 0, byCategory: {} };
+      App.CONFIG.CATEGORIES.forEach(function (c) {
+        sectorMatrix[s.id].byCategory[c.id] = { total: 0, presentFTE: 0 };
+      });
+    });
+
+    var totalPresentFTE = 0;
+    var totalPresentFull = 0;
+    var totalPartial = 0;
+    var totalAbsentFull = 0;
+
+    for (var mIdx = 0; mIdx < members.length; mIdx++) {
+      var member = members[mIdx];
+      var mAbs = filteredMemberAbsMap[member.id] || [];
+      var catBucket = categoryTotals[member.category] || (categoryTotals[member.category] = { total: 0, presentFull: 0, partial: 0, absentFull: 0, presentFTE: 0, absentFTE: 0 });
+      catBucket.total += 1;
+
+      if (sectorMatrix[member.sector]) {
+        sectorMatrix[member.sector].total += 1;
+        if (sectorMatrix[member.sector].byCategory[member.category]) {
+          sectorMatrix[member.sector].byCategory[member.category].total += 1;
+        }
+      }
+
+      if (mAbs.length === 0) {
+        presentByCategory[member.category].push({ member: member, absence: null, presentTurno: 'Dia completo' });
+        catBucket.presentFull += 1;
+        catBucket.presentFTE += 1;
+        totalPresentFull += 1;
+        totalPresentFTE += 1;
+        if (sectorMatrix[member.sector]) {
+          sectorMatrix[member.sector].presentFTE += 1;
+          sectorMatrix[member.sector].byCategory[member.category].presentFTE += 1;
+        }
+      } else {
+        var hasFull = mAbs.some(function (x) { return x.period === 'full'; });
+        var hasMorning = mAbs.some(function (x) { return x.period === 'morning'; });
+        var hasAfternoon = mAbs.some(function (x) { return x.period === 'afternoon'; });
+
+        if (hasFull || (hasMorning && hasAfternoon)) {
+          absentByCategory[member.category].push({ member: member, absences: mAbs, isPartial: false });
+          catBucket.absentFull += 1;
+          catBucket.absentFTE += 1;
+          totalAbsentFull += 1;
+        } else {
+          var availableShift = hasMorning ? 'Presente de Tarde' : 'Presente de Manhã';
+          partialByCategory[member.category].push({ member: member, absences: mAbs, presentTurno: availableShift });
+          presentByCategory[member.category].push({ member: member, absence: mAbs[0], presentTurno: availableShift });
+          absentByCategory[member.category].push({ member: member, absences: mAbs, isPartial: true });
+          catBucket.partial += 1;
+          catBucket.presentFTE += 0.5;
+          catBucket.absentFTE += 0.5;
+          totalPartial += 1;
+          totalPresentFTE += 0.5;
+          if (sectorMatrix[member.sector]) {
+            sectorMatrix[member.sector].presentFTE += 0.5;
+            sectorMatrix[member.sector].byCategory[member.category].presentFTE += 0.5;
+          }
+        }
+      }
+    }
+
+    var allAlerts = evaluateCoverageAlertsForDay(isoDate, globalMemberAbsMap, customHolidays);
+    var visibleAlerts = allAlerts;
+    if (options.filters && Array.isArray(options.filters.sectors)) {
+      visibleAlerts = allAlerts.filter(function (al) {
+        return options.filters.sectors.indexOf(al.sector) >= 0;
+      });
+    } else if (options.filters && options.filters.sector && options.filters.sector !== 'ALL') {
+      visibleAlerts = allAlerts.filter(function (al) {
+        return al.sector === options.filters.sector;
+      });
+    }
+
+    var totalAbsentFTE = totalAbsentFull + totalPartial * 0.5;
+
+    return {
+      date: isoDate,
+      isWeekend: weekend,
+      holiday: holiday,
+      isWorkingDay: !weekend && !holiday,
+      membersCount: members.length,
+      presentByCategory: presentByCategory,
+      absentByCategory: absentByCategory,
+      partialByCategory: partialByCategory,
+      categoryTotals: categoryTotals,
+      sectorMatrix: sectorMatrix,
+      coverageAlerts: visibleAlerts,
+      allCoverageAlerts: allAlerts,
+      totals: {
+        total: members.length,
+        presentFull: totalPresentFull,
+        partial: totalPartial,
+        absentFull: totalAbsentFull,
+        presentFTE: totalPresentFTE,
+        absentFTE: totalAbsentFTE,
+        presenceRate: members.length > 0 ? Math.round((totalPresentFTE / members.length) * 1000) / 10 : 100
+      }
+    };
+  }
+
+  function getMemberVacationBalance(memberId, year) {
+    var member = getMemberById(memberId);
+    var quota = member ? Number(member.vacationQuota != null ? member.vacationQuota : 22) : 22;
+    var customHolidays = state.settings.customHolidays || [];
+    var yearStart = year + '-01-01';
+    var yearEnd = year + '-12-31';
+
+    var usedDays = 0;
+    var pendingDays = 0;
+
+    for (var i = 0; i < state.absences.length; i++) {
+      var a = state.absences[i];
+      if (a.memberId !== memberId) continue;
+      if (a.reason !== 'Férias') continue;
+      if (a.status === 'rejeitada') continue;
+      if (a.endDate < yearStart || a.startDate > yearEnd) continue;
+
+      var clampedStart = a.startDate < yearStart ? yearStart : a.startDate;
+      var clampedEnd = a.endDate > yearEnd ? yearEnd : a.endDate;
+      var calc = D.calculateAbsenceDays({
+        startDate: clampedStart,
+        endDate: clampedEnd,
+        period: a.period
+      }, customHolidays);
+
+      if (a.status === 'aprovada') usedDays += calc.workingDays;
+      else if (a.status === 'pendente') pendingDays += calc.workingDays;
+    }
+
+    return {
+      year: year,
+      quota: quota,
+      usedDays: usedDays,
+      pendingDays: pendingDays,
+      remainingDays: Math.max(0, quota - usedDays),
+      projectedRemaining: quota - usedDays - pendingDays
+    };
+  }
+
+  function simulateAbsenceAlerts(candidateAbsence) {
+    var customHolidays = state.settings.customHolidays || [];
+    var days = D.eachDayBetween(candidateAbsence.startDate, candidateAbsence.endDate);
+    var alerts = [];
+    for (var i = 0; i < days.length; i++) {
+      var day = days[i];
+      var dayAbsences = getAbsencesOnDay(day, { includePending: false }).filter(function (a) {
+        return a.id !== candidateAbsence.id;
+      });
+      dayAbsences.push(candidateAbsence);
+      var map = {};
+      for (var j = 0; j < dayAbsences.length; j++) {
+        var ab = dayAbsences[j];
+        if (!map[ab.memberId]) map[ab.memberId] = [];
+        map[ab.memberId].push(ab);
+      }
+      var dayAlerts = evaluateCoverageAlertsForDay(day, map, customHolidays);
+      for (var k = 0; k < dayAlerts.length; k++) {
+        alerts.push(dayAlerts[k]);
+      }
+    }
+    return alerts;
+  }
+
+  function computeAnalytics(startIso, endIso, options) {
+    options = options || {};
+    var includePending = !!options.includePending;
+    var filters = options.filters || {};
+    var customHolidays = state.settings.customHolidays || [];
+    var members = filterMembers(filters, { start: startIso, end: endIso });
+    var memberMap = {};
+    members.forEach(function (m) { memberMap[m.id] = m; });
+
+    var days = D.eachDayBetween(startIso, endIso);
+    var workingDaysList = days.filter(function (d) { return D.isWorkingDay(d, customHolidays); });
+    var workingDaysCount = workingDaysList.length;
+
+    // Inicializar acumuladores
+    var byReason = {};
+    App.CONFIG.ABSENCE_REASONS.forEach(function (r) {
+      byReason[r.id] = { reason: r.id, workingDays: 0, calendarDays: 0, count: 0 };
+    });
+
+    var bySector = {};
+    App.CONFIG.SECTORS.forEach(function (s) {
+      bySector[s.id] = {
+        sector: s.id,
+        membersCount: 0,
+        capacityDays: 0,
+        workingDays: 0,
+        calendarDays: 0,
+        alertDays: 0,
+        reasons: {}
+      };
+      App.CONFIG.ABSENCE_REASONS.forEach(function (r) { bySector[s.id].reasons[r.id] = 0; });
+    });
+
+    var byCategory = {};
+    App.CONFIG.CATEGORIES.forEach(function (c) {
+      byCategory[c.id] = {
+        category: c.id,
+        membersCount: 0,
+        capacityDays: 0,
+        workingDays: 0,
+        calendarDays: 0,
+        reasons: {}
+      };
+      App.CONFIG.ABSENCE_REASONS.forEach(function (r) { byCategory[c.id].reasons[r.id] = 0; });
+    });
+
+    var byPerson = {};
+    var refYear = Number(endIso.slice(0, 4));
+    var theoreticalCapacity = 0;
+    members.forEach(function (m) {
+      var mWorkingDays = 0;
+      for (var wIdx = 0; wIdx < workingDaysList.length; wIdx++) {
+        if (isMemberActiveOnDate(m, workingDaysList[wIdx])) mWorkingDays += 1;
+      }
+      theoreticalCapacity += mWorkingDays;
+      if (bySector[m.sector]) {
+        bySector[m.sector].membersCount += 1;
+        bySector[m.sector].capacityDays += mWorkingDays;
+      }
+      if (byCategory[m.category]) {
+        byCategory[m.category].membersCount += 1;
+        byCategory[m.category].capacityDays += mWorkingDays;
+      }
+      byPerson[m.id] = {
+        member: m,
+        capacityDays: mWorkingDays,
+        workingDays: 0,
+        calendarDays: 0,
+        reasons: {},
+        vacation: getMemberVacationBalance(m.id, refYear)
+      };
+      App.CONFIG.ABSENCE_REASONS.forEach(function (r) { byPerson[m.id].reasons[r.id] = 0; });
+    });
+
+    // Série mensal dentro do intervalo
+    var monthBuckets = {};
+    var totalWorkingAbsences = 0;
+    var totalCalendarAbsences = 0;
+    var matchingRecordsCount = 0;
+    var pendingCount = 0;
+
+    for (var i = 0; i < state.absences.length; i++) {
+      var a = state.absences[i];
+      if (!memberMap[a.memberId]) continue;
+      if (filters.reason && filters.reason !== 'ALL' && a.reason !== filters.reason) continue;
+      if (a.status === 'rejeitada') continue;
+      if (a.endDate < startIso || a.startDate > endIso) continue;
+      if (a.status === 'pendente') {
+        pendingCount += 1;
+        if (!includePending) continue;
+      }
+
+      matchingRecordsCount += 1;
+      var member = memberMap[a.memberId];
+      var clampedStart = a.startDate < startIso ? startIso : a.startDate;
+      var clampedEnd = a.endDate > endIso ? endIso : a.endDate;
+      var spanDays = D.eachDayBetween(clampedStart, clampedEnd);
+      var factor = (a.period === 'morning' || a.period === 'afternoon') ? 0.5 : 1;
+
+      var absWork = 0;
+      var absCal = spanDays.length * factor;
+
+      for (var dIdx = 0; dIdx < spanDays.length; dIdx++) {
+        var dayIso = spanDays[dIdx];
+        var mKey = dayIso.slice(0, 7);
+        if (!monthBuckets[mKey]) {
+          monthBuckets[mKey] = { month: mKey, workingDays: 0, reasons: {} };
+          App.CONFIG.ABSENCE_REASONS.forEach(function (r) { monthBuckets[mKey].reasons[r.id] = 0; });
+        }
+        if (D.isWorkingDay(dayIso, customHolidays)) {
+          absWork += factor;
+          monthBuckets[mKey].workingDays += factor;
+          monthBuckets[mKey].reasons[a.reason] = (monthBuckets[mKey].reasons[a.reason] || 0) + factor;
+        }
+      }
+
+      totalWorkingAbsences += absWork;
+      totalCalendarAbsences += absCal;
+
+      if (byReason[a.reason]) {
+        byReason[a.reason].workingDays += absWork;
+        byReason[a.reason].calendarDays += absCal;
+        byReason[a.reason].count += 1;
+      }
+      if (bySector[member.sector]) {
+        bySector[member.sector].workingDays += absWork;
+        bySector[member.sector].calendarDays += absCal;
+        bySector[member.sector].reasons[a.reason] = (bySector[member.sector].reasons[a.reason] || 0) + absWork;
+      }
+      if (byCategory[member.category]) {
+        byCategory[member.category].workingDays += absWork;
+        byCategory[member.category].calendarDays += absCal;
+        byCategory[member.category].reasons[a.reason] = (byCategory[member.category].reasons[a.reason] || 0) + absWork;
+      }
+      if (byPerson[member.id]) {
+        byPerson[member.id].workingDays += absWork;
+        byPerson[member.id].calendarDays += absCal;
+        byPerson[member.id].reasons[a.reason] = (byPerson[member.id].reasons[a.reason] || 0) + absWork;
+      }
+    }
+
+    // Garantir todos os meses do intervalo na série
+    days.forEach(function (dayIso) {
+      var mKey = dayIso.slice(0, 7);
+      if (!monthBuckets[mKey]) {
+        monthBuckets[mKey] = { month: mKey, workingDays: 0, reasons: {} };
+        App.CONFIG.ABSENCE_REASONS.forEach(function (r) { monthBuckets[mKey].reasons[r.id] = 0; });
+      }
+    });
+
+    // Avaliar alertas de cobertura por dia útil
+    var alertDaysList = [];
+    for (var w = 0; w < workingDaysList.length; w++) {
+      var wDay = workingDaysList[w];
+      var snap = getDaySnapshot(wDay, { includePending: includePending, filters: filters });
+      if (snap.coverageAlerts.length > 0) {
+        alertDaysList.push({ date: wDay, alerts: snap.coverageAlerts });
+        var alertedSectors = {};
+        snap.coverageAlerts.forEach(function (al) {
+          alertedSectors[al.sector] = true;
+        });
+        Object.keys(alertedSectors).forEach(function (sec) {
+          if (bySector[sec]) bySector[sec].alertDays += 1;
+        });
+      }
+    }
+
+    var avgPresenceRate = theoreticalCapacity > 0
+      ? Math.max(0, Math.round(((theoreticalCapacity - totalWorkingAbsences) / theoreticalCapacity) * 1000) / 10)
+      : 100;
+
+    // Taxas por sector, categoria e pessoa (respeitando dias de permanência)
+    Object.keys(bySector).forEach(function (secId) {
+      var s = bySector[secId];
+      var cap = s.capacityDays;
+      s.presenceRate = cap > 0 ? Math.max(0, Math.round(((cap - s.workingDays) / cap) * 1000) / 10) : 100;
+      s.avgPerPerson = s.membersCount > 0 ? Math.round((s.workingDays / s.membersCount) * 10) / 10 : 0;
+    });
+
+    Object.keys(byCategory).forEach(function (catId) {
+      var c = byCategory[catId];
+      var cap = c.capacityDays;
+      c.presenceRate = cap > 0 ? Math.max(0, Math.round(((cap - c.workingDays) / cap) * 1000) / 10) : 100;
+      c.avgPerPerson = c.membersCount > 0 ? Math.round((c.workingDays / c.membersCount) * 10) / 10 : 0;
+    });
+
+    Object.keys(byPerson).forEach(function (mId) {
+      var p = byPerson[mId];
+      p.presenceRate = p.capacityDays > 0
+        ? Math.max(0, Math.round(((p.capacityDays - p.workingDays) / p.capacityDays) * 1000) / 10)
+        : 100;
+    });
+
+    var monthlySeries = Object.keys(monthBuckets).sort().map(function (k) {
+      return monthBuckets[k];
+    });
+
+    return {
+      startDate: startIso,
+      endDate: endIso,
+      workingDaysCount: workingDaysCount,
+      calendarDaysCount: days.length,
+      membersCount: members.length,
+      matchingRecordsCount: matchingRecordsCount,
+      pendingCount: pendingCount,
+      totalWorkingAbsences: totalWorkingAbsences,
+      totalCalendarAbsences: totalCalendarAbsences,
+      avgPresenceRate: avgPresenceRate,
+      alertDaysList: alertDaysList,
+      byReason: Object.keys(byReason).map(function (k) { return byReason[k]; }),
+      bySector: App.CONFIG.SECTORS.map(function (s) { return bySector[s.id]; }),
+      byCategory: App.CONFIG.CATEGORIES.map(function (c) { return byCategory[c.id]; }),
+      byPerson: Object.keys(byPerson).map(function (k) { return byPerson[k]; }).sort(function (a, b) {
+        return b.workingDays - a.workingDays;
+      }),
+      monthlySeries: monthlySeries
+    };
+  }
+
+  function exportCSV(filename, headers, rows) {
+    function csvEscape(v) {
+      var s = v === null || v === undefined ? '' : String(v);
+      if (s.indexOf(';') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    }
+    var lines = [headers.map(csvEscape).join(';')];
+    for (var i = 0; i < rows.length; i++) {
+      lines.push(rows[i].map(csvEscape).join(';'));
+    }
+    var csvContent = '\uFEFF' + lines.join('\r\n');
+    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function subscribe(fn) {
+    listeners.push(fn);
+    return function () {
+      listeners = listeners.filter(function (l) { return l !== fn; });
+    };
+  }
+
+  App.Store = {
+    init: init,
+    subscribe: subscribe,
+    getState: function () { return state; },
+    getCurrentUser: getCurrentUser,
+    setDemoUser: setDemoUser,
+    getMemberById: getMemberById,
+    getActiveMembers: getActiveMembers,
+    Permissions: Permissions,
+    saveAbsence: saveAbsence,
+    decideAbsence: decideAbsence,
+    deleteAbsence: deleteAbsence,
+    saveMember: saveMember,
+    saveCoverageRule: saveCoverageRule,
+    updateSettings: updateSettings,
+    resetDemoData: resetDemoData,
+    exportBackupJSON: exportBackupJSON,
+    importBackupJSON: importBackupJSON,
+    activateCloudSession: activateCloudSession,
+    deactivateCloud: deactivateCloud,
+    refreshFromCloud: refreshFromCloud,
+    isMemberActiveOnDate: isMemberActiveOnDate,
+    isMemberActiveInRange: isMemberActiveInRange,
+    filterMembers: filterMembers,
+    getAbsencesOnDay: getAbsencesOnDay,
+    getDaySnapshot: getDaySnapshot,
+    getMemberVacationBalance: getMemberVacationBalance,
+    simulateAbsenceAlerts: simulateAbsenceAlerts,
+    computeAnalytics: computeAnalytics,
+    exportCSV: exportCSV
+  };
+})(window);
