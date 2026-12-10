@@ -366,8 +366,6 @@
 
     return (
       '<div class="stack-md">' +
-      scopeBanner +
-      aggregateCardHtml +
       '  <div class="card">' +
       '    <div class="card-header">' +
       '      <h3 class="card-title"><span class="tip-label" data-tooltip="Personalize o tema de cores, modo claro/escuro e tipo de letra. As preferências são guardadas neste dispositivo.">Aparência &amp; Interface (Cores &amp; Fontes)</span></h3>' +
@@ -444,8 +442,6 @@
 
     return (
       '<div class="stack-md">' +
-      scopeBanner +
-      aggregateCardHtml +
       '  <div class="card">' +
       '    <div class="about-hero">' +
       '      <img src="icons/icon-192.png" alt="Gestão de Pessoas" class="about-hero-icon">' +
