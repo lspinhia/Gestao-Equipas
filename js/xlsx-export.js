@@ -17,7 +17,7 @@
       throw new Error('Biblioteca ExcelJS não carregada.');
     }
     var wb = new global.ExcelJS.Workbook();
-    wb.creator = 'Luís Santos Pinheiro - Planificação Equipa';
+    wb.creator = 'Luís Santos Pinheiro - Gestão de Pessoas';
     wb.created = new Date();
     return wb;
   }
@@ -470,10 +470,402 @@
     await downloadWorkbook(wb, 'equipa_' + D.todayISO() + '.xlsx');
   }
 
+  function normalizeTextKey(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function readCellRaw(cell) {
+    if (!cell) return '';
+    var v = cell.value;
+    if (v === null || v === undefined) return '';
+    if (v instanceof Date) return v;
+    if (typeof v === 'object') {
+      if (v.result !== undefined) return v.result;
+      if (v.text !== undefined) return v.text;
+      if (Array.isArray(v.richText)) {
+        return v.richText.map(function (p) { return p.text || ''; }).join('');
+      }
+    }
+    return v;
+  }
+
+  function parseFlexibleDate(val) {
+    if (val === null || val === undefined || val === '') return { ok: true, value: null };
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      var y = val.getUTCFullYear();
+      var m = val.getUTCMonth() + 1;
+      var d = val.getUTCDate();
+      return { ok: true, value: y + '-' + D.pad2(m) + '-' + D.pad2(d) };
+    }
+    var s = String(val).trim();
+    if (!s || normalizeTextKey(s) === 'permanente' || s === '—' || s === '-') {
+      return { ok: true, value: null };
+    }
+    var isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (isoMatch) {
+      var iy = Number(isoMatch[1]);
+      var im = Number(isoMatch[2]);
+      var id = Number(isoMatch[3]);
+      var dtIso = new Date(Date.UTC(iy, im - 1, id));
+      if (dtIso.getUTCFullYear() === iy && dtIso.getUTCMonth() + 1 === im && dtIso.getUTCDate() === id) {
+        return { ok: true, value: iy + '-' + D.pad2(im) + '-' + D.pad2(id) };
+      }
+      return { ok: false, error: 'Data inválida (' + s + ')' };
+    }
+    var ptMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (ptMatch) {
+      var pd = Number(ptMatch[1]);
+      var pm = Number(ptMatch[2]);
+      var py = Number(ptMatch[3]);
+      var dtPt = new Date(Date.UTC(py, pm - 1, pd));
+      if (dtPt.getUTCFullYear() === py && dtPt.getUTCMonth() + 1 === pm && dtPt.getUTCDate() === pd) {
+        return { ok: true, value: py + '-' + D.pad2(pm) + '-' + D.pad2(pd) };
+      }
+      return { ok: false, error: 'Data inválida (' + s + ')' };
+    }
+    return { ok: false, error: 'Formato de data inválido (' + s + '). Use AAAA-MM-DD ou DD/MM/AAAA.' };
+  }
+
+  function buildTeamTemplateWorkbook() {
+    var wb = createWorkbook();
+    var ws = wb.addWorksheet('Equipa', { views: [{ state: 'frozen', ySplit: 1 }] });
+    var wsInfo = wb.addWorksheet('Instruções');
+    var wsLists = wb.addWorksheet('Listas', { state: 'hidden' });
+
+    var titles = App.CONFIG.TITLES.slice();
+    var sectors = App.CONFIG.SECTORS.map(function (s) { return s.id; });
+    var categories = App.CONFIG.CATEGORIES.map(function (c) { return c.id; });
+    var specialties = App.CONFIG.MEDICAL_SPECIALTIES.slice();
+    var roles = Object.keys(App.CONFIG.ROLES).map(function (k) { return App.CONFIG.ROLES[k].label; });
+    var states = ['Ativo', 'Inativo'];
+
+    wsLists.getRow(1).values = ['Titulos', 'Sectores', 'Categorias', 'Especialidades', 'Perfis', 'Estados'];
+    var maxLen = Math.max(titles.length, sectors.length, categories.length, specialties.length, roles.length, states.length);
+    for (var i = 0; i < maxLen; i++) {
+      wsLists.getRow(i + 2).values = [
+        titles[i] || null,
+        sectors[i] || null,
+        categories[i] || null,
+        specialties[i] || null,
+        roles[i] || null,
+        states[i] || null
+      ];
+    }
+
+    var headers = [
+      'Título',
+      'Nome',
+      'Email',
+      'Sector',
+      'Categoria',
+      'Especialidade',
+      'Perfil',
+      'Permanência Início',
+      'Permanência Fim',
+      'Plafond Férias',
+      'Estado'
+    ];
+    ws.addRow(headers);
+    styleHeaderRow(ws, 1);
+
+    var widths = [14, 30, 32, 16, 30, 34, 20, 20, 20, 16, 12];
+    widths.forEach(function (w, idx) {
+      ws.getColumn(idx + 1).width = w;
+    });
+    ws.getColumn(8).numFmt = 'yyyy-mm-dd';
+    ws.getColumn(9).numFmt = 'yyyy-mm-dd';
+    ws.getColumn(10).numFmt = '0.0';
+
+    var listValidations = [
+      { col: 1, formula: 'Listas!$A$2:$A$' + (titles.length + 1) },
+      { col: 4, formula: 'Listas!$B$2:$B$' + (sectors.length + 1) },
+      { col: 5, formula: 'Listas!$C$2:$C$' + (categories.length + 1) },
+      { col: 6, formula: 'Listas!$D$2:$D$' + (specialties.length + 1) },
+      { col: 7, formula: 'Listas!$E$2:$E$' + (roles.length + 1) },
+      { col: 11, formula: 'Listas!$F$2:$F$' + (states.length + 1) }
+    ];
+
+    for (var r = 2; r <= 200; r++) {
+      listValidations.forEach(function (v) {
+        ws.getCell(r, v.col).dataValidation = {
+          type: 'list',
+          allowBlank: true,
+          formulae: [v.formula],
+          showErrorMessage: true,
+          errorTitle: 'Valor inválido',
+          error: 'Selecione um valor da lista.'
+        };
+      });
+    }
+
+    // Aba Instruções
+    setupSheetHeader(
+      wsInfo,
+      'Modelo de Importação da Equipa — Gestão de Pessoas',
+      'Preencha a folha "Equipa" a partir da linha 2 e importe o ficheiro na aba Equipa -> Importar XLSX.',
+      4
+    );
+    wsInfo.addRow(['Coluna', 'Obrigatório', 'Valores / Formato Aceite', 'Observações']);
+    styleHeaderRow(wsInfo, 4);
+
+    var guideRows = [
+      ['Título', 'Não', titles.join(', '), 'Predefinição: Outro(a)'],
+      ['Nome', 'Sim', 'Texto (ex.: João Silva)', 'Não precisa repetir o título no nome'],
+      ['Email', 'Recomendado', 'email@dominio.pt', 'Necessário para login na nuvem e deteção de atualizações'],
+      ['Sector', 'Sim', sectors.join(', '), 'Lista suspensa disponível na coluna'],
+      ['Categoria', 'Sim', categories.join(', '), 'Também aceita siglas: Esp., IFE, IFG'],
+      ['Especialidade', 'Não', 'Ex.: Medicina Interna', 'Predefinição: ' + App.CONFIG.DEFAULT_SPECIALTY],
+      ['Perfil', 'Não', roles.join(', '), 'Predefinição: Membro'],
+      ['Permanência Início', 'Não', 'AAAA-MM-DD ou DD/MM/AAAA', 'Deixar vazio se elemento permanente'],
+      ['Permanência Fim', 'Não', 'AAAA-MM-DD ou DD/MM/AAAA', 'Deixar vazio se elemento permanente'],
+      ['Plafond Férias', 'Não', 'Número (ex.: 22 ou 22,5)', 'Predefinição: 22'],
+      ['Estado', 'Não', 'Ativo ou Inativo', 'Predefinição: Ativo']
+    ];
+    guideRows.forEach(function (gr, idx) {
+      var row = wsInfo.addRow(gr);
+      styleDataRow(row, idx % 2 === 1, []);
+    });
+
+    wsInfo.addRow([]);
+    var noteRow = wsInfo.addRow(['Nota: Se reimportar um ficheiro com emails (ou nomes sem email) já existentes na app, os dados desses membros serão atualizados sem criar duplicados.']);
+    wsInfo.mergeCells(noteRow.number, 1, noteRow.number, 4);
+    noteRow.getCell(1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F766E' } };
+
+    wsInfo.addRow([]);
+    var exTitle = wsInfo.addRow(['Exemplo de linha preenchida (apenas referência — não está na folha Equipa):']);
+    wsInfo.mergeCells(exTitle.number, 1, exTitle.number, 4);
+    exTitle.getCell(1).font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
+    var exRow = wsInfo.addRow(['Dr.', 'Exemplo Silva', 'exemplo@hospital.pt', '1-D | Especialista | Medicina Interna | Membro | 22 dias | Ativo']);
+    wsInfo.mergeCells(exRow.number, 4, exRow.number, 4);
+    styleDataRow(exRow, false, []);
+
+    wsInfo.getColumn(1).width = 22;
+    wsInfo.getColumn(2).width = 14;
+    wsInfo.getColumn(3).width = 42;
+    wsInfo.getColumn(4).width = 58;
+
+    return wb;
+  }
+
+  async function downloadTeamTemplateXLSX() {
+    var wb = buildTeamTemplateWorkbook();
+    await downloadWorkbook(wb, 'modelo_equipa_gestao_pessoas.xlsx');
+  }
+
+  async function parseTeamXLSX(arrayBuffer) {
+    if (!global.ExcelJS || !global.ExcelJS.Workbook) {
+      throw new Error('Biblioteca ExcelJS não carregada.');
+    }
+    var wb = new global.ExcelJS.Workbook();
+    await wb.xlsx.load(arrayBuffer);
+
+    var ws = wb.worksheets.find(function (sheet) {
+      return normalizeTextKey(sheet.name) === 'equipa';
+    }) || wb.worksheets[0];
+
+    if (!ws) {
+      throw new Error('Nenhuma folha encontrada no ficheiro XLSX.');
+    }
+
+    var headerRowNum = -1;
+    var colMap = {};
+    var maxScan = Math.min(ws.rowCount || 1, 10);
+
+    for (var r = 1; r <= maxScan; r++) {
+      var row = ws.getRow(r);
+      var candidate = {};
+      row.eachCell({ includeEmpty: false }, function (cell, colNumber) {
+        var key = normalizeTextKey(readCellRaw(cell));
+        if (key === 'titulo') candidate.title = colNumber;
+        else if (key === 'nome' || key === 'nome completo') candidate.name = colNumber;
+        else if (key === 'email' || key === 'e-mail') candidate.email = colNumber;
+        else if (key === 'sector' || key === 'setor') candidate.sector = colNumber;
+        else if (key === 'categoria') candidate.category = colNumber;
+        else if (key === 'especialidade') candidate.specialty = colNumber;
+        else if (key === 'perfil' || key === 'funcao' || key === 'perfil de acesso') candidate.role = colNumber;
+        else if (key === 'permanencia inicio' || key === 'inicio permanencia') candidate.stayStartDate = colNumber;
+        else if (key === 'permanencia fim' || key === 'fim permanencia') candidate.stayEndDate = colNumber;
+        else if (key === 'plafond ferias' || key === 'plafond') candidate.vacationQuota = colNumber;
+        else if (key === 'estado') candidate.active = colNumber;
+      });
+      if (candidate.name && candidate.sector) {
+        headerRowNum = r;
+        colMap = candidate;
+        break;
+      }
+    }
+
+    if (headerRowNum < 0) {
+      throw new Error('Cabeçalho inválido. Utilize o Modelo XLSX oficial (colunas Nome e Sector obrigatórias).');
+    }
+
+    var titleLookup = {};
+    App.CONFIG.TITLES.forEach(function (t) { titleLookup[normalizeTextKey(t)] = t; });
+
+    var sectorLookup = {};
+    App.CONFIG.SECTORS.forEach(function (s) {
+      sectorLookup[normalizeTextKey(s.id)] = s.id;
+      sectorLookup[normalizeTextKey(s.label)] = s.id;
+    });
+
+    var categoryLookup = {};
+    App.CONFIG.CATEGORIES.forEach(function (c) {
+      categoryLookup[normalizeTextKey(c.id)] = c.id;
+      categoryLookup[normalizeTextKey(c.label)] = c.id;
+      categoryLookup[normalizeTextKey(c.short)] = c.id;
+    });
+
+    var roleLookup = {};
+    Object.keys(App.CONFIG.ROLES).forEach(function (k) {
+      roleLookup[normalizeTextKey(k)] = k;
+      roleLookup[normalizeTextKey(App.CONFIG.ROLES[k].label)] = k;
+    });
+
+    var specialtyLookup = {};
+    App.CONFIG.MEDICAL_SPECIALTIES.forEach(function (sp) {
+      specialtyLookup[normalizeTextKey(sp)] = sp;
+    });
+
+    var existingMembers = (App.Store && App.Store.getState) ? App.Store.getState().members : [];
+    var existingByEmail = {};
+    var existingByName = {};
+    existingMembers.forEach(function (m) {
+      if (m.email) existingByEmail[m.email.trim().toLowerCase()] = m;
+      if (m.name) existingByName[normalizeTextKey(m.name)] = m;
+    });
+
+    var valid = [];
+    var errors = [];
+    var seenEmails = {};
+    var createsCount = 0;
+    var updatesCount = 0;
+
+    for (var rowIdx = headerRowNum + 1; rowIdx <= ws.rowCount; rowIdx++) {
+      var dataRow = ws.getRow(rowIdx);
+      var rawTitle = colMap.title ? String(readCellRaw(dataRow.getCell(colMap.title))).trim() : '';
+      var rawName = colMap.name ? String(readCellRaw(dataRow.getCell(colMap.name))).trim() : '';
+      var rawEmail = colMap.email ? String(readCellRaw(dataRow.getCell(colMap.email))).trim().toLowerCase() : '';
+      var rawSector = colMap.sector ? String(readCellRaw(dataRow.getCell(colMap.sector))).trim() : '';
+      var rawCategory = colMap.category ? String(readCellRaw(dataRow.getCell(colMap.category))).trim() : '';
+      var rawSpec = colMap.specialty ? String(readCellRaw(dataRow.getCell(colMap.specialty))).trim() : '';
+      var rawRole = colMap.role ? String(readCellRaw(dataRow.getCell(colMap.role))).trim() : '';
+      var rawStart = colMap.stayStartDate ? readCellRaw(dataRow.getCell(colMap.stayStartDate)) : '';
+      var rawEnd = colMap.stayEndDate ? readCellRaw(dataRow.getCell(colMap.stayEndDate)) : '';
+      var rawQuota = colMap.vacationQuota ? readCellRaw(dataRow.getCell(colMap.vacationQuota)) : '';
+      var rawActive = colMap.active ? String(readCellRaw(dataRow.getCell(colMap.active))).trim() : '';
+
+      var isBlank = !rawTitle && !rawName && !rawEmail && !rawSector && !rawCategory;
+      if (isBlank) continue;
+      if (rawTitle.indexOf('(c)') === 0 || rawName.indexOf('(c)') === 0) continue;
+
+      var rowErrors = [];
+      if (!rawName) rowErrors.push('Nome em falta');
+
+      var title = titleLookup[normalizeTextKey(rawTitle)] || 'Outro(a)';
+      var cleanName = rawName;
+      if (title !== 'Outro(a)' && cleanName.indexOf(title + ' ') === 0) {
+        cleanName = cleanName.slice(title.length + 1).trim();
+      }
+
+      if (rawEmail) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+          rowErrors.push('Email inválido (' + rawEmail + ')');
+        } else if (seenEmails[rawEmail]) {
+          rowErrors.push('Email duplicado no ficheiro (' + rawEmail + ')');
+        } else {
+          seenEmails[rawEmail] = true;
+        }
+      }
+
+      var sector = sectorLookup[normalizeTextKey(rawSector)];
+      if (!sector) {
+        rowErrors.push('Sector inválido (' + (rawSector || 'vazio') + ')');
+      }
+
+      var category = categoryLookup[normalizeTextKey(rawCategory)];
+      if (!category) {
+        rowErrors.push('Categoria inválida (' + (rawCategory || 'vazio') + ')');
+      }
+
+      var role = rawRole ? roleLookup[normalizeTextKey(rawRole)] : 'membro';
+      if (!role) {
+        rowErrors.push('Perfil inválido (' + rawRole + ')');
+      }
+
+      var specialty = rawSpec
+        ? (specialtyLookup[normalizeTextKey(rawSpec)] || rawSpec)
+        : App.CONFIG.DEFAULT_SPECIALTY;
+
+      var startRes = parseFlexibleDate(rawStart);
+      if (!startRes.ok) rowErrors.push('Início permanência: ' + startRes.error);
+      var endRes = parseFlexibleDate(rawEnd);
+      if (!endRes.ok) rowErrors.push('Fim permanência: ' + endRes.error);
+      if (startRes.ok && endRes.ok && startRes.value && endRes.value && endRes.value < startRes.value) {
+        rowErrors.push('Fim da permanência anterior ao início');
+      }
+
+      var quota = 22;
+      if (rawQuota !== '' && rawQuota !== null && rawQuota !== undefined) {
+        var qNum = Number(String(rawQuota).replace(',', '.'));
+        if (isNaN(qNum) || qNum < 0 || qNum > 60) {
+          rowErrors.push('Plafond de férias inválido (' + rawQuota + ')');
+        } else {
+          quota = qNum;
+        }
+      }
+
+      var activeNorm = normalizeTextKey(rawActive);
+      var isActive = !(activeNorm === 'inativo' || activeNorm === 'nao' || activeNorm === 'false' || activeNorm === '0');
+
+      if (rowErrors.length > 0) {
+        errors.push({ rowNumber: rowIdx, name: rawName || rawEmail || ('Linha ' + rowIdx), messages: rowErrors });
+        continue;
+      }
+
+      var matched = rawEmail ? existingByEmail[rawEmail] : existingByName[normalizeTextKey(cleanName)];
+      var action = matched ? 'update' : 'create';
+      if (action === 'update') updatesCount++;
+      else createsCount++;
+
+      valid.push({
+        rowNumber: rowIdx,
+        action: action,
+        id: matched ? matched.id : null,
+        userId: matched ? matched.userId : null,
+        title: title,
+        name: cleanName,
+        email: rawEmail,
+        sector: sector,
+        category: category,
+        specialty: specialty,
+        role: role,
+        stayStartDate: startRes.value,
+        stayEndDate: endRes.value,
+        vacationQuota: quota,
+        active: isActive
+      });
+    }
+
+    return {
+      valid: valid,
+      errors: errors,
+      createsCount: createsCount,
+      updatesCount: updatesCount
+    };
+  }
+
   App.XlsxExport = {
     exportListXLSX: exportListXLSX,
     exportMonthlySummaryXLSX: exportMonthlySummaryXLSX,
     exportAnalyticsXLSX: exportAnalyticsXLSX,
-    exportTeamXLSX: exportTeamXLSX
+    exportTeamXLSX: exportTeamXLSX,
+    buildTeamTemplateWorkbook: buildTeamTemplateWorkbook,
+    downloadTeamTemplateXLSX: downloadTeamTemplateXLSX,
+    parseTeamXLSX: parseTeamXLSX
   };
 })(window);

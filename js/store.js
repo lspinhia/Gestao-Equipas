@@ -306,6 +306,62 @@
     return record;
   }
 
+  async function importTeamMembers(items) {
+    if (!Permissions.canManageTeam()) {
+      throw new Error('Apenas o Coordenador pode importar membros para a equipa.');
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error('Não existem registos válidos para importar.');
+    }
+
+    var records = items.map(function (payload) {
+      if (!payload.name || !String(payload.name).trim()) {
+        throw new Error('Todos os membros importados devem ter nome.');
+      }
+      var stayStart = payload.stayStartDate ? String(payload.stayStartDate).trim() : null;
+      var stayEnd = payload.stayEndDate ? String(payload.stayEndDate).trim() : null;
+      if (stayStart && stayEnd && stayEnd < stayStart) {
+        throw new Error('Permanência inválida para ' + payload.name + '.');
+      }
+      return normalizeMember({
+        id: payload.id || App.uuid(),
+        userId: payload.userId || null,
+        title: payload.title || 'Outro(a)',
+        name: String(payload.name).trim(),
+        email: (payload.email || '').trim().toLowerCase(),
+        sector: payload.sector,
+        category: payload.category,
+        specialty: payload.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+        role: payload.role || 'membro',
+        vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
+        stayStartDate: stayStart || null,
+        stayEndDate: stayEnd || null,
+        active: payload.active !== false
+      });
+    });
+
+    if (state.mode === 'cloud') {
+      records = (await App.Cloud.upsertMembers(records)).map(normalizeMember);
+    }
+
+    var added = 0;
+    var updated = 0;
+    records.forEach(function (rec) {
+      var idx = state.members.findIndex(function (m) { return m.id === rec.id; });
+      if (idx >= 0) {
+        state.members[idx] = rec;
+        updated++;
+      } else {
+        state.members.push(rec);
+        added++;
+      }
+    });
+
+    saveLocal();
+    notify();
+    return { added: added, updated: updated, total: records.length };
+  }
+
   async function decideAbsence(id, newStatus, decisionNote) {
     var existing = state.absences.find(function (a) { return a.id === id; });
     if (!existing) throw new Error('Registo não encontrado.');
@@ -376,6 +432,62 @@
     saveLocal();
     notify();
     return record;
+  }
+
+  async function importTeamMembers(items) {
+    if (!Permissions.canManageTeam()) {
+      throw new Error('Apenas o Coordenador pode importar membros para a equipa.');
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error('Não existem registos válidos para importar.');
+    }
+
+    var records = items.map(function (payload) {
+      if (!payload.name || !String(payload.name).trim()) {
+        throw new Error('Todos os membros importados devem ter nome.');
+      }
+      var stayStart = payload.stayStartDate ? String(payload.stayStartDate).trim() : null;
+      var stayEnd = payload.stayEndDate ? String(payload.stayEndDate).trim() : null;
+      if (stayStart && stayEnd && stayEnd < stayStart) {
+        throw new Error('Permanência inválida para ' + payload.name + '.');
+      }
+      return normalizeMember({
+        id: payload.id || App.uuid(),
+        userId: payload.userId || null,
+        title: payload.title || 'Outro(a)',
+        name: String(payload.name).trim(),
+        email: (payload.email || '').trim().toLowerCase(),
+        sector: payload.sector,
+        category: payload.category,
+        specialty: payload.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+        role: payload.role || 'membro',
+        vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
+        stayStartDate: stayStart || null,
+        stayEndDate: stayEnd || null,
+        active: payload.active !== false
+      });
+    });
+
+    if (state.mode === 'cloud') {
+      records = (await App.Cloud.upsertMembers(records)).map(normalizeMember);
+    }
+
+    var added = 0;
+    var updated = 0;
+    records.forEach(function (rec) {
+      var idx = state.members.findIndex(function (m) { return m.id === rec.id; });
+      if (idx >= 0) {
+        state.members[idx] = rec;
+        updated++;
+      } else {
+        state.members.push(rec);
+        added++;
+      }
+    });
+
+    saveLocal();
+    notify();
+    return { added: added, updated: updated, total: records.length };
   }
 
   async function saveCoverageRule(sector, category, minPresent) {
@@ -1034,6 +1146,7 @@
     decideAbsence: decideAbsence,
     deleteAbsence: deleteAbsence,
     saveMember: saveMember,
+    importTeamMembers: importTeamMembers,
     saveCoverageRule: saveCoverageRule,
     updateSettings: updateSettings,
     resetDemoData: resetDemoData,

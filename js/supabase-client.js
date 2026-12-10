@@ -238,6 +238,15 @@
     return mapMemberFromDb(res.data);
   }
 
+  async function upsertMembers(members) {
+    var sb = getClient();
+    if (!sb) throw new Error('Supabase não configurado.');
+    if (!members || !members.length) return [];
+    var res = await sb.from('members').upsert(members.map(mapMemberToDb)).select();
+    if (res.error) throw res.error;
+    return (res.data || []).map(mapMemberFromDb);
+  }
+
   async function deleteMember(id) {
     var sb = getClient();
     var res = await sb.from('members').delete().eq('id', id);
@@ -327,6 +336,7 @@
     claimProfile: claimProfile,
     fetchAllData: fetchAllData,
     upsertMember: upsertMember,
+    upsertMembers: upsertMembers,
     deleteMember: deleteMember,
     upsertAbsence: upsertAbsence,
     deleteAbsence: deleteAbsence,

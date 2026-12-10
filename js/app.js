@@ -221,9 +221,46 @@
     });
   }
 
+  function initPWA() {
+    var installBtn = document.getElementById('btn-install-pwa');
+    var deferredPrompt = null;
+
+    global.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (installBtn) installBtn.classList.remove('hidden');
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async function () {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        try {
+          await deferredPrompt.userChoice;
+        } catch (err) {}
+        deferredPrompt = null;
+        installBtn.classList.add('hidden');
+      });
+    }
+
+    global.addEventListener('appinstalled', function () {
+      deferredPrompt = null;
+      if (installBtn) installBtn.classList.add('hidden');
+    });
+
+    if ('serviceWorker' in navigator && (
+      global.location.protocol === 'https:' ||
+      global.location.hostname === 'localhost' ||
+      global.location.hostname === '127.0.0.1'
+    )) {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initTheme();
     bindGlobalEvents();
+    initPWA();
     App.Store.subscribe(renderMain);
     App.Store.init();
   });

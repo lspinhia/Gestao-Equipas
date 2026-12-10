@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gestão de Presenças e Ausências da Equipa</title>
+  <title>Gestão de Pessoas</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <script>
     (function () {
       try {
@@ -29,7 +33,7 @@
             </svg>
           </div>
           <div class="brand-text">
-            <strong>Planificação</strong>
+            <strong>Gestão de Pessoas</strong>
             <span>Equipa &amp; Ausências</span>
           </div>
         </div>
@@ -98,6 +102,7 @@
           <button id="btn-theme-toggle" class="icon-btn" type="button" title="Alternar modo claro/escuro" aria-label="Alternar modo claro/escuro"></button>
           <div id="current-user-pill" class="user-pill"></div>
           <button id="btn-cloud-auth" class="btn btn-secondary btn-sm hidden" type="button">Entrar na Nuvem</button>
+          <button id="btn-install-pwa" class="btn btn-secondary btn-sm hidden" type="button">Instalar App</button>
           <button id="btn-new-absence" class="btn btn-primary" type="button">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             <span id="btn-new-absence-label">Nova Ausência</span>

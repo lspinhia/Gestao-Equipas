@@ -135,14 +135,38 @@
     return list;
   }
 
+  function getDefaultMunicipalHolidays(year) {
+    var defs = (App.CONFIG && App.CONFIG.DEFAULT_MUNICIPAL_HOLIDAYS) || [];
+    return defs.map(function (h) {
+      return {
+        date: year + '-' + h.monthDay,
+        name: h.name,
+        type: 'municipal',
+        recurring: true
+      };
+    });
+  }
+
   function getAllHolidaysForYear(year, customHolidays) {
     var nat = getPortugueseNationalHolidays(year);
-    var custom = (customHolidays || []).filter(function (h) {
-      return h && h.date && h.date.slice(0, 4) === String(year);
-    }).map(function (h) {
-      return { date: h.date, name: h.name || 'Feriado Local', type: 'municipal' };
-    });
-    return nat.concat(custom).sort(function (a, b) {
+    var defMunicipal = getDefaultMunicipalHolidays(year);
+    var custom = (customHolidays || []).map(function (h) {
+      if (!h) return null;
+      if (h.monthDay) {
+        return { date: year + '-' + h.monthDay, name: h.name || 'Feriado Local', type: 'municipal' };
+      }
+      if (h.date && h.date.slice(0, 4) === String(year)) {
+        return { date: h.date, name: h.name || 'Feriado Local', type: 'municipal' };
+      }
+      return null;
+    }).filter(Boolean);
+
+    var byDate = {};
+    nat.forEach(function (h) { byDate[h.date] = h; });
+    defMunicipal.forEach(function (h) { if (!byDate[h.date]) byDate[h.date] = h; });
+    custom.forEach(function (h) { byDate[h.date] = h; });
+
+    return Object.keys(byDate).map(function (k) { return byDate[k]; }).sort(function (a, b) {
       return a.date.localeCompare(b.date);
     });
   }
@@ -217,6 +241,7 @@
     isWeekend: isWeekend,
     eachDayBetween: eachDayBetween,
     getPortugueseNationalHolidays: getPortugueseNationalHolidays,
+    getDefaultMunicipalHolidays: getDefaultMunicipalHolidays,
     getAllHolidaysForYear: getAllHolidaysForYear,
     getHoliday: getHoliday,
     isWorkingDay: isWorkingDay,

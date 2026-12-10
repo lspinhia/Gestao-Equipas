@@ -1,0 +1,42 @@
+{
+  "name": "gestao-de-pessoas-desktop",
+  "version": "1.0.0",
+  "description": "Gestão de Pessoas — Aplicação Desktop Windows",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "sync-web": "node sync-web.js",
+    "start": "node sync-web.js && electron .",
+    "build:win": "node sync-web.js && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "pt.lspinhia.gestaodepessoas",
+    "productName": "Gestão de Pessoas",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "win": {
+      "icon": "app/icons/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Gestao-de-Pessoas-Portable.exe"
+    }
+  }
+}

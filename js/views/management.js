@@ -237,6 +237,8 @@
       '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-csv">Exportar CSV</button>' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-xlsx">Exportar XLSX</button>' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-pdf">Exportar PDF</button>' +
+      (canManage ? '<button type="button" class="btn btn-secondary btn-sm" id="team-download-template">Modelo XLSX</button>' : '') +
+      (canManage ? '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">Importar XLSX<input type="file" id="team-import-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;"></label>' : '') +
       (canManage ? '<button type="button" class="btn btn-primary btn-sm" id="btn-add-member">+ Adicionar Membro</button>' : '') +
       '      </div>' +
       '    </div>' +
@@ -285,6 +287,9 @@
     var natHolidays = D.getPortugueseNationalHolidays(year).map(function (h) {
       return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#fef3c7;color:#92400e;">Nacional PT</span></td><td>—</td></tr>';
     }).join('');
+    var defMunicipalRows = D.getDefaultMunicipalHolidays(year).map(function (h) {
+      return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#e0f2fe;color:#075985;">Municipal (Lisboa)</span></td><td>—</td></tr>';
+    }).join('');
     var customRows = (state.settings.customHolidays || []).map(function (h) {
       return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#e0f2fe;color:#075985;">Municipal / Local</span></td><td>' +
         (canEdit ? '<button type="button" class="btn btn-danger btn-xs" data-del-holiday="' + App.escapeHtml(h.date) + '">Remover</button>' : '—') + '</td></tr>';
@@ -319,7 +324,7 @@
       '    <div class="card">' +
       '      <div class="card-header"><h3 class="card-title">Feriados de Portugal (' + year + ') &amp; Municipais</h3></div>' +
       (canEdit ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><input type="date" id="hol-date" class="input"><input type="text" id="hol-name" class="input" placeholder="Nome (ex.: Feriado Municipal)" style="flex:1;"><button type="button" class="btn btn-secondary btn-sm" id="btn-add-holiday">Adicionar</button></div>' : '') +
-      '      <div class="table-wrap" style="max-height:280px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Data</th><th>Feriado</th><th>Tipo</th><th>Ação</th></tr></thead><tbody>' + customRows + natHolidays + '</tbody></table></div>' +
+      '      <div class="table-wrap" style="max-height:280px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Data</th><th>Feriado</th><th>Tipo</th><th>Ação</th></tr></thead><tbody>' + defMunicipalRows + customRows + natHolidays + '</tbody></table></div>' +
       '    </div>' +
       '    <div class="card">' +
       '      <div class="card-header"><h3 class="card-title">Backup &amp; Dados Locais</h3></div>' +
@@ -437,6 +442,35 @@
       });
     }
 
+    var dlTpl = container.querySelector('#team-download-template');
+    if (dlTpl) {
+      dlTpl.addEventListener('click', async function () {
+        try {
+          await App.XlsxExport.downloadTeamTemplateXLSX();
+          App.UI.toast('Modelo XLSX descarregado com sucesso.', 'success');
+        } catch (err) {
+          App.UI.toast('Erro ao gerar modelo XLSX: ' + err.message, 'error');
+        }
+      });
+    }
+
+    var impXlsx = container.querySelector('#team-import-xlsx');
+    if (impXlsx) {
+      impXlsx.addEventListener('change', async function () {
+        var file = impXlsx.files && impXlsx.files[0];
+        if (!file) return;
+        try {
+          var buf = await file.arrayBuffer();
+          var parsed = await App.XlsxExport.parseTeamXLSX(buf);
+          App.Modals.openTeamImportModal(parsed);
+        } catch (err) {
+          App.UI.toast('Erro ao ler XLSX: ' + err.message, 'error');
+        } finally {
+          impXlsx.value = '';
+        }
+      });
+    }
+
     var addBtn = container.querySelector('#btn-add-member');
     if (addBtn) addBtn.addEventListener('click', function () { App.Modals.openMemberModal(null); });
 
@@ -520,6 +554,9 @@
     var pushLocal = container.querySelector('#btn-push-local');
     if (pushLocal) {
       pushLocal.addEventListener('click', async function () {
+        if (!global.confirm('Enviar os dados locais atuais para a nuvem? Use apenas se quiser migrar dados locais para o Supabase.')) {
+          return;
+        }
         try {
           var seed = App.createSeedData();
           var localRaw = global.localStorage.getItem(App.CONFIG.STORAGE_KEY);

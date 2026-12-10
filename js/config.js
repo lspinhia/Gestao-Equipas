@@ -4,7 +4,10 @@
   var App = global.App = global.App || {};
 
   App.CONFIG = {
-    APP_NAME: 'Gestão de Presenças e Ausências',
+    APP_NAME: 'Gestão de Pessoas',
+    DEFAULT_MUNICIPAL_HOLIDAYS: [
+      { monthDay: '06-13', name: 'Dia de Santo António (Lisboa)' }
+    ],
     STORAGE_KEY: 'planificacao_recursos_v1',
     CLOUD_CFG_KEY: 'planificacao_recursos_supabase_v1',
     THEME_KEY: 'planificacao_recursos_theme_v1',

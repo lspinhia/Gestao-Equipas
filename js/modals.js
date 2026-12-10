@@ -474,11 +474,95 @@
     });
   }
 
+  function openTeamImportModal(parsed) {
+    parsed = parsed || { valid: [], errors: [], createsCount: 0, updatesCount: 0 };
+    var valid = parsed.valid || [];
+    var errors = parsed.errors || [];
+
+    var summaryHtml = (
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
+      '  <span class="badge badge-status-aprovada">Novos: ' + parsed.createsCount + '</span>' +
+      '  <span class="badge badge-sector">Atualizações: ' + parsed.updatesCount + '</span>' +
+      '  <span class="badge ' + (errors.length ? 'badge-status-rejeitada' : 'badge-status-aprovada') + '">Erros: ' + errors.length + '</span>' +
+      '</div>'
+    );
+
+    var errorsHtml = '';
+    if (errors.length > 0) {
+      errorsHtml = (
+        '<div class="banner banner-warning" style="margin-bottom:12px;"><div>' +
+        '<strong>Linhas ignoradas por erro (' + errors.length + '):</strong><ul style="margin:6px 0 0 18px;">' +
+        errors.slice(0, 12).map(function (e) {
+          return '<li>Linha ' + e.rowNumber + ' (' + App.escapeHtml(e.name) + '): ' + App.escapeHtml(e.messages.join('; ')) + '</li>';
+        }).join('') +
+        (errors.length > 12 ? '<li>...e mais ' + (errors.length - 12) + ' linha(s).</li>' : '') +
+        '</ul></div></div>'
+      );
+    }
+
+    var previewRows = valid.slice(0, 40).map(function (m) {
+      var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
+      return (
+        '<tr>' +
+        '<td><span class="badge ' + (m.action === 'update' ? 'badge-sector' : 'badge-status-aprovada') + '">' + (m.action === 'update' ? 'Atualizar' : 'Novo') + '</span></td>' +
+        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
+        '<td>' + App.escapeHtml(m.sector) + '</td>' +
+        '<td>' + App.escapeHtml(m.category) + '</td>' +
+        '<td>' + App.escapeHtml(roleMeta.label) + '</td>' +
+        '<td class="num">' + m.vacationQuota + 'd</td>' +
+        '<td>' + (m.active ? 'Ativo' : 'Inativo') + '</td>' +
+        '</tr>'
+      );
+    }).join('');
+
+    var bodyHtml = (
+      summaryHtml +
+      errorsHtml +
+      (valid.length === 0
+        ? '<div class="empty-state">Não existem registos válidos para importar neste ficheiro.</div>'
+        : '<div class="table-wrap" style="max-height:340px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Ação</th><th>Nome / Email</th><th>Sector</th><th>Categoria</th><th>Perfil</th><th class="num">Plafond</th><th>Estado</th></tr></thead><tbody>' +
+          previewRows +
+          '</tbody></table></div>' +
+          (valid.length > 40 ? '<p class="help-text" style="margin-top:8px;">A mostrar os primeiros 40 de ' + valid.length + ' registos válidos.</p>' : '')
+      )
+    );
+
+    var footerHtml = (
+      '<div></div>' +
+      '<div style="display:flex;gap:8px;">' +
+      '  <button type="button" class="btn btn-secondary" id="timp-cancel">Cancelar</button>' +
+      (valid.length > 0 ? '<button type="button" class="btn btn-primary" id="timp-confirm">Importar ' + valid.length + ' Membro(s)</button>' : '') +
+      '</div>'
+    );
+
+    openModalHtml('Pré-visualização de Importação XLSX', bodyHtml, footerHtml);
+
+    var root = getRoot();
+    root.querySelector('#timp-cancel').addEventListener('click', closeModal);
+    var confirmBtn = root.querySelector('#timp-confirm');
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', async function () {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'A importar...';
+        try {
+          var res = await App.Store.importTeamMembers(valid);
+          closeModal();
+          App.UI.toast('Importação concluída: ' + res.added + ' adicionado(s), ' + res.updated + ' atualizado(s).', 'success');
+        } catch (err) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = 'Importar ' + valid.length + ' Membro(s)';
+          App.UI.toast('Erro ao importar: ' + err.message, 'error');
+        }
+      });
+    }
+  }
+
   App.Modals = {
     closeModal: closeModal,
     openAbsenceModal: openAbsenceModal,
     openMemberModal: openMemberModal,
     openAuthModal: openAuthModal,
-    openTeamExportModal: openTeamExportModal
+    openTeamExportModal: openTeamExportModal,
+    openTeamImportModal: openTeamImportModal
   };
 })(window);
