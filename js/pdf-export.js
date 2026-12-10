@@ -4,7 +4,7 @@
   var App = global.App = global.App || {};
   var D = App.Dates;
 
-  var FOOTER_TEXT = '(c) Luís Santos Pinheiro - criado com Antigravity';
+  var FOOTER_TEXT = '(c) Luís Santos Pinheiro - created with Antigravity';
   var TEAL = [15, 118, 110];
   var SLATE_DARK = [30, 41, 59];
   var SLATE_MUTED = [100, 116, 139];

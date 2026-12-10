@@ -306,7 +306,7 @@
       '  </div>' +
 
       '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">Partilha na Nuvem &amp; Acessos Diferenciados (Supabase)</h3><span class="badge ' + (isCloud ? 'badge-status-aprovada' : 'badge-status-pendente') + '">' + (isCloud ? 'Ligado à Nuvem' : 'Modo Local') + '</span></div>' +
+      '    <div class="card-header"><h3 class="card-title">Partilha na Cloud &amp; Acessos Diferenciados (Supabase)</h3><span class="badge ' + (isCloud ? 'badge-status-aprovada' : 'badge-status-pendente') + '">' + (isCloud ? 'Ligado à Cloud' : 'Modo Local') + '</span></div>' +
       '    <p style="margin:0 0 12px;color:#475569;font-size:13px;">Para partilhar a aplicação por link com logins reais e permissões protegidas na base de dados (RLS), crie um projeto gratuito no Supabase, execute o ficheiro <code>supabase/schema.sql</code> e cole aqui as credenciais públicas.</p>' +
       '    <div class="form-grid">' +
       '      <div class="form-field"><label for="sb-url">Project URL</label><input type="url" id="sb-url" class="input" placeholder="https://xxxxx.supabase.co" value="' + App.escapeHtml(cloudCfg.url) + '"></div>' +
@@ -315,8 +315,8 @@
       '    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
       '      <button type="button" class="btn btn-primary btn-sm" id="btn-save-cloud">Guardar Configuração Supabase</button>' +
       (App.Cloud.isConfigured() && !isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-login">Entrar / Criar Conta</button>' : '') +
-      (isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-push-local">Enviar Dados Iniciais para Nuvem</button>' : '') +
-      (isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-cloud-logout">Terminar Sessão Nuvem</button>' : '') +
+      (isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-push-local">Enviar Dados Locais para Cloud</button>' : '') +
+      (isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-cloud-logout">Terminar Sessão Cloud</button>' : '') +
       '    </div>' +
       '  </div>' +
 
@@ -332,13 +332,87 @@
       '      <div style="display:flex;gap:8px;flex-wrap:wrap;">' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Exportar Backup JSON</button>' +
       (!isCloud ? '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">Importar JSON<input type="file" id="inp-import-json" accept="application/json" style="display:none;"></label>' : '') +
-      (!isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-reset-demo">Repor Dados de Demonstração</button>' : '') +
+      (!isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-clear-local">Limpar Dados Locais</button>' : '') +
       '      </div>' +
       '    </div>' +
       '  </div>' +
       '</div>'
     );
   }
+
+  function renderAbout() {
+    var state = App.Store.getState();
+    var isCloud = state.mode === 'cloud';
+    var rolesHtml = Object.keys(App.CONFIG.ROLES).map(function (k) {
+      var r = App.CONFIG.ROLES[k];
+      return (
+        '<div class="about-role-item">' +
+        '  <span class="badge ' + App.escapeHtml(r.badgeClass || 'badge-role') + '">' + App.escapeHtml(r.label) + '</span>' +
+        '  <p>' + App.escapeHtml(r.description) + '</p>' +
+        '</div>'
+      );
+    }).join('');
+
+    return (
+      '<div class="stack-md">' +
+      '  <div class="card">' +
+      '    <div class="about-hero">' +
+      '      <img src="icons/icon-192.png" alt="Gestão de Pessoas" class="about-hero-icon">' +
+      '      <div style="flex:1;min-width:220px;">' +
+      '        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+      '          <h2 style="margin:0;font-size:20px;">Gestão de Pessoas</h2>' +
+      '          <span class="badge badge-sector">v1.0.0</span>' +
+      '          <span class="badge ' + (isCloud ? 'badge-status-aprovada' : 'badge-status-pendente') + '">' + (isCloud ? 'Cloud Sincronizada' : 'Modo Local') + '</span>' +
+      '        </div>' +
+      '        <p style="margin:6px 0 0;color:var(--text-muted);font-size:13.5px;line-height:1.5;">' +
+      '          Aplicação autónoma de gestão de presenças, ausências, aprovações, cobertura mínima e análises de equipa por sector, categoria profissional e especialidade.' +
+      '        </p>' +
+      '      </div>' +
+      '    </div>' +
+      '  </div>' +
+
+      '  <div class="grid-2">' +
+      '    <div class="card">' +
+      '      <div class="card-header"><h3 class="card-title">Funcionalidades Principais</h3></div>' +
+      '      <ul class="about-list">' +
+      '        <li><strong>5 Vistas de Calendário:</strong> Anual (mapa de calor + Gantt), Mensal, Semanal, Diário (incluindo meios-dias Manhã/Tarde) e Lista pesquisável.</li>' +
+      '        <li><strong>Aprovações com Impacto:</strong> Fluxo de pedidos pendentes com simulação automática de alertas de cobertura mínima antes de aprovar.</li>' +
+      '        <li><strong>Análises &amp; Plafond de Férias:</strong> Indicadores por Período, Sector, Categoria e Pessoa com cálculo automático de dias úteis disponíveis.</li>' +
+      '        <li><strong>Equipa &amp; Importação XLSX:</strong> Gestão por sector, categoria, especialidade e permanência temporária; descarregue o Modelo XLSX, preencha e importe em lote sem duplicados.</li>' +
+      '        <li><strong>Feriados Automáticos:</strong> Feriados nacionais de Portugal (incluindo Páscoa, Sexta-Feira Santa e Corpo de Deus) e Feriado Municipal de Lisboa (13 de Junho), além de feriados locais configuráveis.</li>' +
+      '        <li><strong>Exportações Completas:</strong> Relatórios em CSV, Excel (XLSX) e PDF prontos a imprimir.</li>' +
+      '      </ul>' +
+      '    </div>' +
+
+      '    <div class="card">' +
+      '      <div class="card-header"><h3 class="card-title">Cloud, Privacidade &amp; Plataformas</h3></div>' +
+      '      <ul class="about-list">' +
+      '        <li><strong>Sincronização Cloud (Supabase):</strong> Autenticação por email e palavra-passe com atualização em tempo real entre computadores e dispositivos.</li>' +
+      '        <li><strong>Segurança na Base de Dados (RLS):</strong> Políticas Row-Level Security garantem que apenas utilizadores autenticados da equipa acedem aos registos e que cada perfil apenas executa ações autorizadas.</li>' +
+      '        <li><strong>Separação Código vs Dados:</strong> O código-fonte não contém dados da equipa; todos os elementos, ausências e regras ficam exclusivamente na sua instância Supabase ou em backups locais exportados por si.</li>' +
+      '        <li><strong>Multi-Plataforma:</strong> Funciona como aplicação Web/PWA instalável no browser e como aplicação Desktop Windows autónoma (instalador ou executável portátil).</li>' +
+      '      </ul>' +
+      '    </div>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">Perfis de Acesso</h3></div>' +
+      '    <div class="about-roles-grid">' + rolesHtml + '</div>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title">Créditos &amp; Copyright</h3></div>' +
+      '    <p style="margin:0;font-size:13.5px;color:var(--text-muted);line-height:1.6;">' +
+      '      <strong>Autor:</strong> Luís Filipe Pereira dos Santos Pinheiro<br>' +
+      '      <strong>Tecnologia:</strong> HTML5, CSS3, JavaScript, ExcelJS, jsPDF, Supabase (PostgreSQL + Auth + RLS + Realtime) e Electron (Desktop Windows)<br>' +
+      '      <strong>Copyright:</strong> (c) Luís Santos Pinheiro - created with Antigravity' +
+      '    </p>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
+  function bindAbout() {}
 
   function bindApprovals(container) {
     var newBtn = container.querySelector('#btn-member-new-abs');
@@ -554,16 +628,20 @@
     var pushLocal = container.querySelector('#btn-push-local');
     if (pushLocal) {
       pushLocal.addEventListener('click', async function () {
-        if (!global.confirm('Enviar os dados locais atuais para a nuvem? Use apenas se quiser migrar dados locais para o Supabase.')) {
+        if (!global.confirm('Enviar os dados locais atuais para a Cloud? Use apenas se quiser migrar dados guardados localmente neste dispositivo para o Supabase.')) {
           return;
         }
         try {
-          var seed = App.createSeedData();
           var localRaw = global.localStorage.getItem(App.CONFIG.STORAGE_KEY);
-          var source = localRaw ? JSON.parse(localRaw) : seed;
+          var source = localRaw ? JSON.parse(localRaw) : null;
+          var hasData = source && ((source.members && source.members.length > 0) || (source.coverageRules && source.coverageRules.length > 0));
+          if (!hasData) {
+            App.UI.toast('Não existem dados locais para enviar para a Cloud.', 'warning');
+            return;
+          }
           await App.Cloud.pushLocalDataToCloud(source);
           await App.Store.refreshFromCloud();
-          App.UI.toast('Dados enviados para a nuvem com sucesso!', 'success');
+          App.UI.toast('Dados enviados para a Cloud com sucesso!', 'success');
         } catch (err) {
           App.UI.toast('Erro ao enviar dados: ' + err.message, 'error');
         }
@@ -613,12 +691,12 @@
       });
     }
 
-    var resetBtn = container.querySelector('#btn-reset-demo');
-    if (resetBtn) {
-      resetBtn.addEventListener('click', function () {
-        if (global.confirm('Repor todos os dados de demonstração locais?')) {
-          App.Store.resetDemoData();
-          App.UI.toast('Dados de demonstração repostos.', 'success');
+    var clearBtn = container.querySelector('#btn-clear-local');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        if (global.confirm('Limpar todos os dados locais guardados neste dispositivo?')) {
+          App.Store.clearLocalData();
+          App.UI.toast('Dados locais limpos.', 'success');
         }
       });
     }
@@ -633,4 +711,5 @@
     formatTeamFiltersSummary: formatTeamFiltersSummary
   };
   App.Views.Settings = { render: renderSettings, bind: bindSettings };
+  App.Views.About = { render: renderAbout, bind: bindAbout };
 })(window);

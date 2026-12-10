@@ -10,7 +10,8 @@
     aprovacoes: { title: 'Aprovações & Pedidos', subtitle: 'Gestão de pedidos pendentes e impacto na cobertura' },
     analises: { title: 'Análises', subtitle: 'Indicadores por Período, Sector, Categoria e Pessoa' },
     equipa: { title: 'Equipa', subtitle: 'Membros, sectores, categorias e plafonds de férias' },
-    definicoes: { title: 'Definições & Nuvem', subtitle: 'Cobertura mínima, feriados PT e partilha multi-utilizador' }
+    definicoes: { title: 'Definições & Cloud', subtitle: 'Cobertura mínima, feriados PT e partilha multi-utilizador' },
+    acerca: { title: 'Acerca / About', subtitle: 'Informação da aplicação, funcionalidades, segurança e créditos' }
   };
 
   function applyTheme(theme) {
@@ -116,7 +117,7 @@
       btnNew.classList.add('hidden');
     }
 
-    // Indicador Local vs Nuvem
+    // Indicador Local vs Cloud
     var modeCard = document.getElementById('mode-status-card');
     var modeTitle = document.getElementById('mode-title');
     var modeSub = document.getElementById('mode-subtitle');
@@ -125,29 +126,31 @@
 
     if (state.mode === 'cloud') {
       modeCard.classList.add('cloud');
-      modeTitle.textContent = 'Nuvem Sincronizada';
+      modeTitle.textContent = 'Cloud Sincronizada';
       modeSub.textContent = state.cloudUser ? state.cloudUser.email : 'Supabase ativo';
       cloudAuthBtn.classList.add('hidden');
-      demoBox.classList.add('hidden');
+      if (demoBox) demoBox.classList.add('hidden');
     } else {
       modeCard.classList.remove('cloud');
       modeTitle.textContent = 'Modo Local';
-      modeSub.textContent = 'Guardado neste navegador';
-      demoBox.classList.remove('hidden');
+      modeSub.textContent = 'Guardado neste dispositivo';
+      if (demoBox) demoBox.classList.add('hidden');
       if (App.Cloud.isConfigured()) {
         cloudAuthBtn.classList.remove('hidden');
       } else {
         cloudAuthBtn.classList.add('hidden');
       }
 
-      // Preencher selector de utilizador Demo
       var sel = document.getElementById('demo-user-select');
-      var active = App.Store.getActiveMembers();
-      sel.innerHTML = active.map(function (m) {
-        var rLbl = (App.CONFIG.ROLES[m.role] && App.CONFIG.ROLES[m.role].label) || m.role;
-        return '<option value="' + App.escapeHtml(m.id) + '"' + (m.id === user.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' — ' + App.escapeHtml(rLbl) + ' (' + App.escapeHtml(m.sector) + ')</option>';
-      }).join('');
-      document.getElementById('demo-role-desc').textContent = roleMeta.description;
+      if (sel) {
+        var active = App.Store.getActiveMembers();
+        sel.innerHTML = active.map(function (m) {
+          var rLbl = (App.CONFIG.ROLES[m.role] && App.CONFIG.ROLES[m.role].label) || m.role;
+          return '<option value="' + App.escapeHtml(m.id) + '"' + (m.id === user.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' — ' + App.escapeHtml(rLbl) + ' (' + App.escapeHtml(m.sector) + ')</option>';
+        }).join('');
+      }
+      var demoDesc = document.getElementById('demo-role-desc');
+      if (demoDesc) demoDesc.textContent = roleMeta.description;
     }
   }
 
@@ -166,6 +169,7 @@
     else if (currentRoute === 'analises') viewModule = App.Views.Analytics;
     else if (currentRoute === 'equipa') viewModule = App.Views.Team;
     else if (currentRoute === 'definicoes') viewModule = App.Views.Settings;
+    else if (currentRoute === 'acerca') viewModule = App.Views.About;
 
     main.innerHTML = viewModule.render();
     viewModule.bind(main, renderMain);
@@ -202,9 +206,12 @@
 
     document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
 
-    document.getElementById('demo-user-select').addEventListener('change', function (e) {
-      App.Store.setDemoUser(e.target.value);
-    });
+    var demoUserSel = document.getElementById('demo-user-select');
+    if (demoUserSel) {
+      demoUserSel.addEventListener('change', function (e) {
+        App.Store.setDemoUser(e.target.value);
+      });
+    }
 
     document.getElementById('btn-open-sidebar').addEventListener('click', function () {
       document.getElementById('sidebar').classList.add('open');

@@ -1,6 +1,6 @@
 # Multi-Computer Sync Guide (GitHub + Supabase)
 
-This document explains how to keep both **source code** and **live app data** synchronized across computers for **Gestão de Presenças e Ausências da Equipa**.
+This document explains how to keep both **source code** and **live app data** synchronized across computers for **Gestão de Pessoas**.
 
 ## Overview
 
@@ -56,13 +56,13 @@ This document explains how to keep both **source code** and **live app data** sy
 Code sync via GitHub does not automatically sync browser `localStorage` data. Supabase handles live database sync across machines:
 
 1. **First-time activation:**
-   - Open `index.html` and click **Entrar na Nuvem**.
+   - Open `index.html` (or the desktop app) and click **Entrar na Cloud**.
    - Create your account (the first authenticated user is automatically promoted to **Coordenador**; confirm your email if Supabase sends a confirmation link).
 2. **Migrating existing local browser data (if applicable):**
-   - If you previously entered real data in your other PC's browser, open **Definições & Nuvem → Exportar JSON** on that PC to save a backup.
-   - Import the JSON backup in **Definições & Nuvem** while signed in, then click **Enviar Dados Iniciais para Nuvem**.
+   - If you previously entered real data in your other PC's browser, open **Definições & Cloud → Exportar Backup JSON** on that PC to save a backup.
+   - Import the JSON backup in **Definições & Cloud** while signed in, then click **Enviar Dados Locais para Cloud**.
 3. **Connecting the second computer:**
-   - Open `index.html`, click **Entrar na Nuvem**, and sign in with the same account.
+   - Open `index.html` (or the desktop app), click **Entrar na Cloud**, and sign in with the same account.
    - Team members, absences, coverage rules, and settings will sync automatically in real time.
 
 ---

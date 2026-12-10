@@ -8,7 +8,7 @@
     DEFAULT_MUNICIPAL_HOLIDAYS: [
       { monthDay: '06-13', name: 'Dia de Santo António (Lisboa)' }
     ],
-    STORAGE_KEY: 'planificacao_recursos_v1',
+    STORAGE_KEY: 'gestao_pessoas_v2',
     CLOUD_CFG_KEY: 'planificacao_recursos_supabase_v1',
     THEME_KEY: 'planificacao_recursos_theme_v1',
     DEFAULT_SPECIALTY: 'Medicina Interna',
@@ -71,7 +71,7 @@
     ],
 
     // Para publicar a app já ligada ao Supabase da equipa, preencha url e anonKey abaixo
-    // (ou configure diretamente no separador "Definições & Nuvem" na própria app).
+    // (ou configure diretamente no separador "Definições & Cloud" na própria app).
     DEFAULT_SUPABASE: {
       url: 'https://nkfketgqbpuzurbdwfqg.supabase.co',
       anonKey: 'sb_publishable_reOV20U-6h_JSO1rpqqsLQ_hFqNWRHR'

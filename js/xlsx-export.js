@@ -4,7 +4,7 @@
   var App = global.App = global.App || {};
   var D = App.Dates;
 
-  var FOOTER_TEXT = '(c) Luís Santos Pinheiro - criado com Antigravity';
+  var FOOTER_TEXT = '(c) Luís Santos Pinheiro - created with Antigravity';
   var THIN_BORDER = {
     top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
     left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
@@ -616,7 +616,7 @@
     var guideRows = [
       ['Título', 'Não', titles.join(', '), 'Predefinição: Outro(a)'],
       ['Nome', 'Sim', 'Texto (ex.: João Silva)', 'Não precisa repetir o título no nome'],
-      ['Email', 'Recomendado', 'email@dominio.pt', 'Necessário para login na nuvem e deteção de atualizações'],
+      ['Email', 'Recomendado', 'email@dominio.pt', 'Necessário para login na Cloud e deteção de atualizações'],
       ['Sector', 'Sim', sectors.join(', '), 'Lista suspensa disponível na coluna'],
       ['Categoria', 'Sim', categories.join(', '), 'Também aceita siglas: Esp., IFE, IFG'],
       ['Especialidade', 'Não', 'Ex.: Medicina Interna', 'Predefinição: ' + App.CONFIG.DEFAULT_SPECIALTY],

@@ -49,6 +49,10 @@
     var canApprove = existing ? App.Store.Permissions.canApproveAbsence(existing) : false;
 
     var allowedMembers = isNew ? App.Store.Permissions.getAllowedTargetMembers() : App.Store.getActiveMembers();
+    if (isNew && allowedMembers.length === 0) {
+      App.UI.toast('Adicione primeiro os membros na aba Equipa (ou importe um ficheiro XLSX).', 'warning');
+      return;
+    }
     var defaultMemberId = existing
       ? existing.memberId
       : (opts.memberId && App.Store.Permissions.canCreateForMember(opts.memberId) ? opts.memberId : (allowedMembers[0] ? allowedMembers[0].id : user.id));
@@ -278,7 +282,7 @@
       '<form class="form-grid">' +
       '  <div class="form-field"><label for="mem-title">Título</label><select id="mem-title" class="input-select">' + titleOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-name">Nome</label><input type="text" id="mem-name" class="input" value="' + App.escapeHtml(m.name) + '" placeholder="Ex.: Ana Silva"></div>' +
-      '  <div class="form-field full"><label for="mem-email">Email (para login na nuvem)</label><input type="email" id="mem-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="ana.silva@equipa.pt"></div>' +
+      '  <div class="form-field full"><label for="mem-email">Email (para login na Cloud)</label><input type="email" id="mem-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="ana.silva@equipa.pt"></div>' +
       '  <div class="form-field"><label for="mem-sector">Sector</label><select id="mem-sector" class="input-select">' + sectorOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-category">Categoria</label><select id="mem-category" class="input-select">' + catOpts + '</select></div>' +
       '  <div class="form-field full"><label for="mem-specialty">Especialidade (Ordem dos Médicos)</label><select id="mem-specialty" class="input-select">' + specOpts + '</select></div>' +
@@ -338,7 +342,7 @@
         '<p style="margin:0;font-size:12px;color:#64748b;">Ao iniciar sessão, a sua conta é associada automaticamente ao seu perfil de membro pelo email.</p>'
       );
       var footerHtml = '<div></div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="auth-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="auth-submit">' + (isLogin ? 'Entrar' : 'Criar Conta') + '</button></div>';
-      openModalHtml('Autenticação na Nuvem (Supabase)', bodyHtml, footerHtml);
+      openModalHtml('Autenticação na Cloud (Supabase)', bodyHtml, footerHtml);
 
       var root = getRoot();
       root.querySelector('#auth-tab-login').addEventListener('click', function () { mode = 'login'; renderBody(); });
@@ -356,7 +360,7 @@
             var res = await App.Cloud.signIn(email, pass);
             await App.Store.activateCloudSession(res.user);
             closeModal();
-            App.UI.toast('Sessão iniciada na nuvem!', 'success');
+            App.UI.toast('Sessão iniciada na Cloud!', 'success');
           } else {
             var resUp = await App.Cloud.signUp(email, pass);
             if (resUp.session && resUp.user) {

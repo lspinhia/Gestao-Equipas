@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'gestao-pessoas-v1';
+var CACHE_NAME = 'gestao-pessoas-v2';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -22,9 +22,9 @@ var PRECACHE_URLS = [
   './vendor/jspdf.umd.min.js',
   './vendor/jspdf.plugin.autotable.min.js',
   './vendor/exceljs.min.js',
-  './icons/icon.svg',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png'
 ];
 
 self.addEventListener('install', function (event) {

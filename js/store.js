@@ -15,7 +15,7 @@
       customHolidays: [],
       alertOnlyWorkingDays: true
     },
-    demoUserId: 'm-01'
+    demoUserId: null
   };
 
   function notify() {
@@ -71,24 +71,24 @@
       var raw = global.localStorage.getItem(App.CONFIG.STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.members) && parsed.members.length > 0) {
+        if (parsed && Array.isArray(parsed.members)) {
           state.members = parsed.members.map(normalizeMember);
           state.absences = parsed.absences || [];
           state.coverageRules = parsed.coverageRules || [];
           state.settings = parsed.settings || { customHolidays: [], alertOnlyWorkingDays: true };
-          state.demoUserId = parsed.demoUserId || parsed.members[0].id;
+          state.demoUserId = parsed.demoUserId || (parsed.members[0] && parsed.members[0].id) || null;
           return true;
         }
       }
     } catch (e) {
-      console.warn('Falha ao ler localStorage, a usar dados iniciais.', e);
+      console.warn('Falha ao ler localStorage, a iniciar base limpa.', e);
     }
-    var seed = App.createSeedData();
-    state.members = seed.members.map(normalizeMember);
-    state.absences = seed.absences;
-    state.coverageRules = seed.coverageRules;
-    state.settings = seed.settings;
-    state.demoUserId = seed.demoUserId;
+    var empty = App.createEmptyData();
+    state.members = empty.members;
+    state.absences = empty.absences;
+    state.coverageRules = empty.coverageRules;
+    state.settings = empty.settings;
+    state.demoUserId = null;
     saveLocal();
     return false;
   }
@@ -161,7 +161,7 @@
     }
     return state.members.find(function (m) { return m.id === state.demoUserId; }) ||
       state.members[0] ||
-      { id: 'fallback', name: 'Coordenador', role: 'coordenador', sector: 'Coordenação', category: 'Especialista', vacationQuota: 22, active: true };
+      { id: 'local-coord', title: '', name: 'Coordenador', email: '', sector: 'Coordenação', category: 'Especialista', role: 'coordenador', vacationQuota: 22, active: true };
   }
 
   function setDemoUser(memberId) {
@@ -529,13 +529,13 @@
     notify();
   }
 
-  function resetDemoData() {
-    var seed = App.createSeedData();
-    state.members = seed.members.map(normalizeMember);
-    state.absences = seed.absences;
-    state.coverageRules = seed.coverageRules;
-    state.settings = seed.settings;
-    state.demoUserId = seed.demoUserId;
+  function clearLocalData() {
+    var empty = App.createEmptyData();
+    state.members = empty.members;
+    state.absences = empty.absences;
+    state.coverageRules = empty.coverageRules;
+    state.settings = empty.settings;
+    state.demoUserId = null;
     saveLocal();
     notify();
   }
@@ -1149,7 +1149,8 @@
     importTeamMembers: importTeamMembers,
     saveCoverageRule: saveCoverageRule,
     updateSettings: updateSettings,
-    resetDemoData: resetDemoData,
+    clearLocalData: clearLocalData,
+    resetDemoData: clearLocalData,
     exportBackupJSON: exportBackupJSON,
     importBackupJSON: importBackupJSON,
     activateCloudSession: activateCloudSession,

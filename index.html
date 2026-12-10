@@ -6,7 +6,7 @@
   <title>Gestão de Pessoas</title>
   <meta name="theme-color" content="#0f766e">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <script>
     (function () {
@@ -24,13 +24,7 @@
       <div class="sidebar-header">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-              <path d="M9 16l2 2 4-4"></path>
-            </svg>
+            <img src="icons/icon-192.png" alt="Gestão de Pessoas" class="brand-icon-img">
           </div>
           <div class="brand-text">
             <strong>Gestão de Pessoas</strong>
@@ -62,7 +56,11 @@
         </button>
         <button type="button" class="nav-item" data-route="definicoes">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-          <span>Definições &amp; Nuvem</span>
+          <span>Definições &amp; Cloud</span>
+        </button>
+        <button type="button" class="nav-item" data-route="acerca">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+          <span>Acerca</span>
         </button>
       </nav>
 
@@ -72,15 +70,9 @@
           <div class="mode-dot"></div>
           <div class="mode-info">
             <strong id="mode-title">Modo Local</strong>
-            <small id="mode-subtitle">Guardado neste navegador</small>
+            <small id="mode-subtitle">Guardado neste dispositivo</small>
           </div>
         </div>
-      </div>
-
-      <div class="sidebar-footer" id="demo-role-box">
-        <div class="sidebar-label">Simular Perfil (Demo)</div>
-        <select id="demo-user-select" class="input-select" aria-label="Selecionar utilizador de demonstração"></select>
-        <small class="help-text" id="demo-role-desc"></small>
       </div>
     </aside>
 
@@ -101,7 +93,7 @@
         <div class="topbar-right">
           <button id="btn-theme-toggle" class="icon-btn" type="button" title="Alternar modo claro/escuro" aria-label="Alternar modo claro/escuro"></button>
           <div id="current-user-pill" class="user-pill"></div>
-          <button id="btn-cloud-auth" class="btn btn-secondary btn-sm hidden" type="button">Entrar na Nuvem</button>
+          <button id="btn-cloud-auth" class="btn btn-secondary btn-sm hidden" type="button">Entrar na Cloud</button>
           <button id="btn-install-pwa" class="btn btn-secondary btn-sm hidden" type="button">Instalar App</button>
           <button id="btn-new-absence" class="btn btn-primary" type="button">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -115,7 +107,7 @@
       </main>
 
       <footer class="app-footer">
-        (c) Luís Santos Pinheiro - criado com Antigravity
+        (c) Luís Santos Pinheiro - created with Antigravity
       </footer>
     </div>
   </div>
