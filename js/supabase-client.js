@@ -93,7 +93,7 @@
     return {
       id: m.id,
       user_id: m.userId || null,
-      title: m.title || 'Outro(a)',
+      title: m.title != null ? String(m.title).trim() : '',
       name: m.name,
       email: (m.email || '').trim().toLowerCase() || null,
       sector: m.sector,

@@ -10,7 +10,7 @@ create schema if not exists private;
 create table if not exists public.members (
   id text primary key default gen_random_uuid()::text,
   user_id uuid unique references auth.users(id) on delete set null,
-  title text not null default 'Outro(a)',
+  title text not null default '',
   name text not null,
   email text unique,
   sector text not null check (sector in ('1-D', '2-A', '2-C', 'Coordenação')),
@@ -25,7 +25,8 @@ create table if not exists public.members (
 );
 
 -- Migração idempotente para bases de dados já criadas anteriormente
-alter table public.members add column if not exists title text not null default 'Outro(a)';
+alter table public.members add column if not exists title text not null default '';
+alter table public.members alter column title set default '';
 alter table public.members add column if not exists specialty text not null default 'Medicina Interna';
 alter table public.members add column if not exists stay_start_date date;
 alter table public.members add column if not exists stay_end_date date;

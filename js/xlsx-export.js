@@ -438,7 +438,7 @@
       var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
       var vac = App.Store.getMemberVacationBalance(m.id, year);
       var row = ws.addRow([
-        m.title || 'Outro(a)',
+        m.title || '',
         App.formatMemberName(m),
         m.email || '',
         m.sector,
@@ -537,7 +537,7 @@
     var wsInfo = wb.addWorksheet('Instruções');
     var wsLists = wb.addWorksheet('Listas', { state: 'hidden' });
 
-    var titles = App.CONFIG.TITLES.slice();
+    var titles = App.CONFIG.TITLES.filter(Boolean);
     var sectors = App.CONFIG.SECTORS.map(function (s) { return s.id; });
     var categories = App.CONFIG.CATEGORIES.map(function (c) { return c.id; });
     var specialties = App.CONFIG.MEDICAL_SPECIALTIES.slice();
@@ -577,8 +577,8 @@
     widths.forEach(function (w, idx) {
       ws.getColumn(idx + 1).width = w;
     });
-    ws.getColumn(8).numFmt = 'yyyy-mm-dd';
-    ws.getColumn(9).numFmt = 'yyyy-mm-dd';
+    ws.getColumn(8).numFmt = 'dd/mm/yyyy';
+    ws.getColumn(9).numFmt = 'dd/mm/yyyy';
     ws.getColumn(10).numFmt = '0.0';
 
     var listValidations = [
@@ -614,15 +614,15 @@
     styleHeaderRow(wsInfo, 4);
 
     var guideRows = [
-      ['Título', 'Não', titles.join(', '), 'Predefinição: Outro(a)'],
+      ['Título', 'Não', titles.join(', '), 'Opcional — deixar em branco para sem título'],
       ['Nome', 'Sim', 'Texto (ex.: João Silva)', 'Não precisa repetir o título no nome'],
       ['Email', 'Recomendado', 'email@dominio.pt', 'Necessário para login na Cloud e deteção de atualizações'],
       ['Sector', 'Sim', sectors.join(', '), 'Lista suspensa disponível na coluna'],
       ['Categoria', 'Sim', categories.join(', '), 'Também aceita siglas: Esp., IFE, IFG'],
       ['Especialidade', 'Não', 'Ex.: Medicina Interna', 'Predefinição: ' + App.CONFIG.DEFAULT_SPECIALTY],
       ['Perfil', 'Não', roles.join(', '), 'Predefinição: Membro'],
-      ['Permanência Início', 'Não', 'AAAA-MM-DD ou DD/MM/AAAA', 'Deixar vazio se elemento permanente'],
-      ['Permanência Fim', 'Não', 'AAAA-MM-DD ou DD/MM/AAAA', 'Deixar vazio se elemento permanente'],
+      ['Permanência Início', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
+      ['Permanência Fim', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
       ['Plafond Férias', 'Não', 'Número (ex.: 22 ou 22,5)', 'Predefinição: 22'],
       ['Estado', 'Não', 'Ativo ou Inativo', 'Predefinição: Ativo']
     ];
@@ -766,9 +766,12 @@
       var rowErrors = [];
       if (!rawName) rowErrors.push('Nome em falta');
 
-      var title = titleLookup[normalizeTextKey(rawTitle)] || 'Outro(a)';
+      var titleKey = normalizeTextKey(rawTitle);
+      var title = (!titleKey || titleKey === '(sem titulo)' || titleKey === 'sem titulo')
+        ? ''
+        : (titleLookup[titleKey] || '');
       var cleanName = rawName;
-      if (title !== 'Outro(a)' && cleanName.indexOf(title + ' ') === 0) {
+      if (title && cleanName.indexOf(title + ' ') === 0) {
         cleanName = cleanName.slice(title.length + 1).trim();
       }
 

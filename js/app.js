@@ -118,6 +118,120 @@
     }, 3800);
   }
 
+  function enhanceDateInputs(root) {
+    var scope = root || document;
+    var inputs = scope.querySelectorAll('input[type="date"]:not([data-pt-enhanced])');
+    inputs.forEach(function (nativeInput) {
+      nativeInput.setAttribute('data-pt-enhanced', '1');
+      var wrap = document.createElement('span');
+      wrap.className = 'pt-date-wrap';
+
+      var textInput = document.createElement('input');
+      textInput.type = 'text';
+      textInput.className = (nativeInput.className || 'input') + ' pt-date-text';
+      textInput.setAttribute('inputmode', 'numeric');
+      textInput.setAttribute('maxlength', '10');
+      textInput.setAttribute('placeholder', 'dd/mm/aaaa');
+      textInput.setAttribute('autocomplete', 'off');
+      textInput.value = nativeInput.value ? App.Dates.formatDatePT(nativeInput.value) : '';
+      textInput.disabled = nativeInput.disabled;
+      if (nativeInput.getAttribute('aria-label')) {
+        textInput.setAttribute('aria-label', nativeInput.getAttribute('aria-label'));
+      }
+
+      var pickerBtn = document.createElement('button');
+      pickerBtn.type = 'button';
+      pickerBtn.className = 'pt-date-btn';
+      pickerBtn.tabIndex = -1;
+      pickerBtn.title = 'Escolher data no calendário';
+      pickerBtn.setAttribute('aria-label', 'Escolher data no calendário');
+      pickerBtn.disabled = nativeInput.disabled;
+      pickerBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
+
+      nativeInput.parentNode.insertBefore(wrap, nativeInput);
+      nativeInput.classList.add('pt-date-native');
+      nativeInput.tabIndex = -1;
+      wrap.appendChild(textInput);
+      wrap.appendChild(pickerBtn);
+      wrap.appendChild(nativeInput);
+
+      var syncing = false;
+      function commitText(isBlur) {
+        if (syncing) return;
+        var raw = textInput.value.trim();
+        if (!raw) {
+          if (nativeInput.value !== '') {
+            syncing = true;
+            nativeInput.value = '';
+            nativeInput.dispatchEvent(new Event('change', { bubbles: true }));
+            syncing = false;
+          }
+          return;
+        }
+        var iso = App.Dates.parseDatePT(raw);
+        if (iso) {
+          var prev = nativeInput.value;
+          syncing = true;
+          nativeInput.value = iso;
+          if (isBlur) textInput.value = App.Dates.formatDatePT(iso);
+          if (prev !== iso) {
+            nativeInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          syncing = false;
+        } else if (isBlur) {
+          textInput.value = nativeInput.value ? App.Dates.formatDatePT(nativeInput.value) : '';
+        }
+      }
+
+      textInput.addEventListener('input', function () {
+        var digits = textInput.value.replace(/\D/g, '').slice(0, 8);
+        var formatted = digits;
+        if (digits.length > 4) {
+          formatted = digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4);
+        } else if (digits.length > 2) {
+          formatted = digits.slice(0, 2) + '/' + digits.slice(2);
+        }
+        if (textInput.value !== formatted) {
+          textInput.value = formatted;
+        }
+        if (digits.length === 8) {
+          commitText(false);
+        }
+      });
+
+      textInput.addEventListener('blur', function () {
+        commitText(true);
+      });
+
+      textInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          commitText(true);
+        }
+      });
+
+      nativeInput.addEventListener('change', function () {
+        if (syncing) return;
+        textInput.value = nativeInput.value ? App.Dates.formatDatePT(nativeInput.value) : '';
+      });
+
+      nativeInput.addEventListener('focus', function () {
+        textInput.focus();
+      });
+
+      pickerBtn.addEventListener('click', function () {
+        if (nativeInput.disabled) return;
+        if (typeof nativeInput.showPicker === 'function') {
+          try {
+            nativeInput.showPicker();
+            return;
+          } catch (err) {}
+        }
+        nativeInput.focus();
+        nativeInput.click();
+      });
+    });
+  }
+
   App.UI = {
     toast: toast,
     getTheme: getTheme,
@@ -125,7 +239,8 @@
     getPalette: getPalette,
     setPalette: applyPalette,
     getFont: getFont,
-    setFont: applyFont
+    setFont: applyFont,
+    enhanceDateInputs: enhanceDateInputs
   };
 
   function updateChrome() {
@@ -239,6 +354,7 @@
 
     main.innerHTML = viewModule.render();
     viewModule.bind(main, renderMain);
+    enhanceDateInputs(main);
   }
 
   App.Router = {

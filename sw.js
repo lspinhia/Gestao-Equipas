@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'gestao-pessoas-v3';
+var CACHE_NAME = 'gestao-pessoas-v4';
 var PRECACHE_URLS = [
   './',
   './index.html',

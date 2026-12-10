@@ -30,6 +30,9 @@
     root.onclick = function (e) {
       if (e.target === root) closeModal();
     };
+    if (App.UI && App.UI.enhanceDateInputs) {
+      App.UI.enhanceDateInputs(root);
+    }
   }
 
   function openAbsenceModal(opts) {
@@ -245,7 +248,7 @@
     var existing = memberId ? App.Store.getMemberById(memberId) : null;
     var isNew = !existing;
     var m = existing || {
-      title: 'Dr.',
+      title: '',
       name: '',
       email: '',
       sector: '1-D',
@@ -258,8 +261,10 @@
       active: true
     };
 
+    var currentTitle = m.title != null ? m.title : '';
     var titleOpts = App.CONFIG.TITLES.map(function (t) {
-      return '<option value="' + App.escapeHtml(t) + '"' + ((m.title || 'Outro(a)') === t ? ' selected' : '') + '>' + App.escapeHtml(t) + '</option>';
+      var lbl = t === '' ? '(Sem título)' : t;
+      return '<option value="' + App.escapeHtml(t) + '"' + (currentTitle === t ? ' selected' : '') + '>' + App.escapeHtml(lbl) + '</option>';
     }).join('');
     var sectorOpts = App.CONFIG.SECTORS.map(function (s) {
       return '<option value="' + App.escapeHtml(s.id) + '"' + (m.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';

@@ -205,6 +205,31 @@
     };
   }
 
+  function parseDatePT(str) {
+    if (!str || typeof str !== 'string') return null;
+    var s = str.trim();
+    if (!s) return null;
+    var pt = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    var y, m, d;
+    if (pt) {
+      d = Number(pt[1]);
+      m = Number(pt[2]);
+      y = Number(pt[3]);
+    } else {
+      var iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (!iso) return null;
+      y = Number(iso[1]);
+      m = Number(iso[2]);
+      d = Number(iso[3]);
+    }
+    if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) {
+      return null;
+    }
+    return y + '-' + pad2(m) + '-' + pad2(d);
+  }
+
   function formatDatePT(iso) {
     if (!iso) return '';
     var p = iso.split('-');
@@ -247,6 +272,7 @@
     isWorkingDay: isWorkingDay,
     calculateAbsenceDays: calculateAbsenceDays,
     formatDatePT: formatDatePT,
+    parseDatePT: parseDatePT,
     formatDateLongPT: formatDateLongPT,
     formatNumberPT: formatNumberPT
   };

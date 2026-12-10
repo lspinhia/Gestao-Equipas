@@ -530,7 +530,7 @@
           var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
           var vac = App.Store.getMemberVacationBalance(m.id, year);
           return [
-            m.title || 'Outro(a)',
+            m.title || '',
             App.formatMemberName(m),
             m.email || '',
             m.sector,

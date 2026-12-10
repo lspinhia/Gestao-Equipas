@@ -6,10 +6,13 @@
 
   var ALL_SECTOR_IDS = App.CONFIG.SECTORS.map(function (s) { return s.id; });
 
+  var activeDragMouseUp = null;
+
   var ui = {
     subView: 'mensal', // 'anual' | 'mensal' | 'mensal_resumo' | 'semanal' | 'diario' | 'lista'
     annualMode: 'heatmap', // 'heatmap' | 'gantt'
     weeklyGroupBy: 'sector', // 'sector' | 'category'
+    monthlyGroupBy: 'sector', // 'sector' | 'category'
     anchorDate: D.todayISO(),
     filters: {
       sectors: ALL_SECTOR_IDS.slice(),
@@ -335,6 +338,9 @@
     var data = getMonthlySummaryData();
     var today = D.todayISO();
     var numDays = data.days.length;
+    var monthStart = data.days[0];
+    var monthEnd = data.days[numDays - 1];
+    var members = App.Store.filterMembers(getActiveFilterObj(), { start: monthStart, end: monthEnd });
 
     var headCols = data.days.map(function (iso, idx) {
       var snap = data.snapshots[idx];
@@ -364,6 +370,103 @@
       return numDays > 0 ? D.formatNumberPT(Math.round((sum / numDays) * 10) / 10) : '0';
     }
 
+    // Secção 1: Matriz interativa Pessoa × Dias
+    var absByMemberDay = {};
+    data.days.forEach(function (iso) {
+      var dayAbs = App.Store.getAbsencesOnDay(iso, {
+        includePending: ui.filters.includePending,
+        reason: ui.filters.reason
+      });
+      dayAbs.forEach(function (ab) {
+        var key = ab.memberId + '|' + iso;
+        if (!absByMemberDay[key]) absByMemberDay[key] = [];
+        absByMemberDay[key].push(ab);
+      });
+    });
+
+    var mpGroups = ui.monthlyGroupBy === 'sector'
+      ? App.CONFIG.SECTORS.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
+      : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; });
+
+    var mpRows = [];
+    mpGroups.forEach(function (grp) {
+      var grpMembers = members.filter(function (m) {
+        return ui.monthlyGroupBy === 'sector' ? m.sector === grp.id : m.category === grp.id;
+      });
+      if (grpMembers.length === 0) return;
+
+      mpRows.push('<tr class="week-group-row"><td colspan="' + (numDays + 1) + '">' + App.escapeHtml(grp.label) + ' (' + grpMembers.length + ')</td></tr>');
+
+      grpMembers.forEach(function (m) {
+        var memberDisplay = App.formatMemberName(m);
+        var canCreate = App.Store.Permissions.canCreateForMember(m.id);
+        var dayCells = data.days.map(function (iso, idx) {
+          var snap = data.snapshots[idx];
+          if (!App.Store.isMemberActiveOnDate(m, iso)) {
+            return '<td class="mp-cell outside-stay" data-tooltip="Fora do período de permanência">—</td>';
+          }
+
+          var tdCls = ['mp-cell'];
+          if (iso === today) tdCls.push('today');
+          if (snap.holiday) tdCls.push('holiday');
+          else if (snap.isWeekend) tdCls.push('weekend');
+
+          var mAbs = absByMemberDay[m.id + '|' + iso] || [];
+          if (mAbs.length > 0) {
+            var ab = mAbs[0];
+            var rMeta = App.getReasonMeta(ab.reason);
+            var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
+            var sMeta = App.CONFIG.STATUSES[ab.status] || App.CONFIG.STATUSES.pendente;
+            var badgeTxt = ab.status === 'pendente' ? '⏳' : (pMeta.short || rMeta.label.slice(0, 1).toUpperCase());
+            var tipTxt = memberDisplay + ' · ' + D.formatDatePT(iso) + ' · ' + rMeta.label + ' (' + pMeta.label + ') · ' + sMeta.label + (mAbs.length > 1 ? ' (+' + (mAbs.length - 1) + ')' : '');
+            return (
+              '<td class="' + tdCls.join(' ') + '">' +
+              '<span class="mp-absence-pill' + (ab.status === 'pendente' ? ' pending' : '') + '" ' +
+              'data-absence-id="' + App.escapeHtml(ab.id) + '" ' +
+              'data-tooltip="' + App.escapeHtml(tipTxt) + '" ' +
+              'style="background:' + rMeta.bg + ';color:' + rMeta.text + ';border-color:' + rMeta.color + ';">' +
+              App.escapeHtml(badgeTxt) +
+              '</span></td>'
+            );
+          }
+
+          var selectAttrs = '';
+          if (canCreate) {
+            tdCls.push('mp-selectable');
+            selectAttrs = ' data-mp-member="' + App.escapeHtml(m.id) + '" data-mp-date="' + iso + '" data-tooltip="' + App.escapeHtml(memberDisplay + ' · ' + D.formatDatePT(iso) + ' — Clique ou arraste para registar ausência') + '"';
+          }
+          return '<td class="' + tdCls.join(' ') + '"' + selectAttrs + '></td>';
+        }).join('');
+
+        mpRows.push(
+          '<tr>' +
+          '<td class="col-member"><strong>' + App.escapeHtml(memberDisplay) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + '</small></td>' +
+          dayCells +
+          '</tr>'
+        );
+      });
+    });
+
+    var personMatrixSection = (
+      '<div class="card">' +
+      '  <div class="card-header" style="margin-bottom:10px;">' +
+      '    <div>' +
+      '      <h3 class="card-title">Matriz Mensal por Pessoa</h3>' +
+      '      <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Clique num quadrado ou arraste ao longo de vários dias numa linha para criar uma ausência.</div>' +
+      '    </div>' +
+      '    <div class="segmented no-print">' +
+      '      <button type="button" class="segmented-btn' + (ui.monthlyGroupBy === 'sector' ? ' active' : '') + '" data-month-group="sector">Agrupar por Sector</button>' +
+      '      <button type="button" class="segmented-btn' + (ui.monthlyGroupBy === 'category' ? ' active' : '') + '" data-month-group="category">Agrupar por Categoria</button>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="summary-matrix-wrap"><table class="month-person-table">' +
+      '    <thead><tr><th class="col-member">Pessoa</th>' + headCols + '</tr></thead>' +
+      '    <tbody>' + (mpRows.join('') || '<tr><td colspan="' + (numDays + 1) + '" class="empty-state">Sem membros para mostrar. Adicione elementos na aba Equipa ou ajuste os filtros.</td></tr>') + '</tbody>' +
+      '  </table></div>' +
+      '</div>'
+    );
+
+    // Secção 2: Matriz Anónima por Categoria (FTE)
     // Presentes por Categoria
     var presentCatRows = App.CONFIG.CATEGORIES.map(function (cat) {
       var sum = 0;
@@ -437,6 +540,7 @@
 
     return (
       '<div class="stack-md">' +
+      personMatrixSection +
       '  <div class="card-header" style="margin-bottom:0;">' +
       '    <div>' +
       '      <span style="font-size:13px;color:var(--text-muted);">Matriz mensal anónima por categoria (clique num dia para ver detalhe com nomes)</span>' +
@@ -903,6 +1007,83 @@
         rerender();
       });
     });
+
+    container.querySelectorAll('[data-month-group]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        ui.monthlyGroupBy = btn.getAttribute('data-month-group');
+        rerender();
+      });
+    });
+
+    if (activeDragMouseUp) {
+      document.removeEventListener('mouseup', activeDragMouseUp);
+      activeDragMouseUp = null;
+    }
+
+    var mpTable = container.querySelector('.month-person-table');
+    if (mpTable) {
+      var dragState = null;
+
+      function clearMpSelection() {
+        mpTable.querySelectorAll('.mp-cell.mp-selecting').forEach(function (td) {
+          td.classList.remove('mp-selecting');
+        });
+      }
+
+      function highlightMpSelection(memberId, aIso, bIso) {
+        var s = aIso <= bIso ? aIso : bIso;
+        var e = aIso <= bIso ? bIso : aIso;
+        mpTable.querySelectorAll('.mp-cell.mp-selectable[data-mp-member]').forEach(function (td) {
+          if (td.getAttribute('data-mp-member') !== memberId) {
+            td.classList.remove('mp-selecting');
+            return;
+          }
+          var d = td.getAttribute('data-mp-date');
+          td.classList.toggle('mp-selecting', d >= s && d <= e);
+        });
+      }
+
+      mpTable.querySelectorAll('[data-absence-id]').forEach(function (pill) {
+        pill.addEventListener('mousedown', function (e) {
+          e.stopPropagation();
+        });
+      });
+
+      mpTable.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest('[data-absence-id]')) return;
+        var cell = e.target && e.target.closest ? e.target.closest('.mp-cell.mp-selectable') : null;
+        if (!cell) return;
+        e.preventDefault();
+        var memberId = cell.getAttribute('data-mp-member');
+        var iso = cell.getAttribute('data-mp-date');
+        dragState = { memberId: memberId, startDate: iso, endDate: iso };
+        highlightMpSelection(memberId, iso, iso);
+      });
+
+      mpTable.addEventListener('mouseover', function (e) {
+        if (!dragState) return;
+        var cell = e.target && e.target.closest ? e.target.closest('.mp-cell.mp-selectable') : null;
+        if (!cell) return;
+        if (cell.getAttribute('data-mp-member') !== dragState.memberId) return;
+        var iso = cell.getAttribute('data-mp-date');
+        if (iso && iso !== dragState.endDate) {
+          dragState.endDate = iso;
+          highlightMpSelection(dragState.memberId, dragState.startDate, dragState.endDate);
+        }
+      });
+
+      activeDragMouseUp = function () {
+        if (!dragState) return;
+        var finalState = dragState;
+        dragState = null;
+        clearMpSelection();
+        var s = finalState.startDate <= finalState.endDate ? finalState.startDate : finalState.endDate;
+        var e = finalState.startDate <= finalState.endDate ? finalState.endDate : finalState.startDate;
+        App.Modals.openAbsenceModal({ memberId: finalState.memberId, startDate: s, endDate: e });
+      };
+      document.addEventListener('mouseup', activeDragMouseUp);
+    }
 
     container.querySelectorAll('[data-open-day]').forEach(function (el) {
       el.addEventListener('click', function () {

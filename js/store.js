@@ -44,9 +44,10 @@
   }
 
   function normalizeMember(m) {
-    var title = m.title || '';
+    var hasExplicitTitle = m.title !== undefined && m.title !== null;
+    var title = hasExplicitTitle ? String(m.title).trim() : '';
     var name = (m.name || '').trim();
-    if (!title) {
+    if (!hasExplicitTitle) {
       var prefixes = ['Dr.ª ', 'Dr. ', 'Prof.ª ', 'Prof. ', 'Enf.ª ', 'Enf.º ', 'Aluno(a) '];
       for (var i = 0; i < prefixes.length; i++) {
         if (name.indexOf(prefixes[i]) === 0) {
@@ -55,7 +56,6 @@
           break;
         }
       }
-      if (!title) title = 'Outro(a)';
     }
     return Object.assign({}, m, {
       title: title,
@@ -326,7 +326,7 @@
       return normalizeMember({
         id: payload.id || App.uuid(),
         userId: payload.userId || null,
-        title: payload.title || 'Outro(a)',
+        title: payload.title != null ? String(payload.title).trim() : '',
         name: String(payload.name).trim(),
         email: (payload.email || '').trim().toLowerCase(),
         sector: payload.sector,
@@ -454,7 +454,7 @@
       return normalizeMember({
         id: payload.id || App.uuid(),
         userId: payload.userId || null,
-        title: payload.title || 'Outro(a)',
+        title: payload.title != null ? String(payload.title).trim() : '',
         name: String(payload.name).trim(),
         email: (payload.email || '').trim().toLowerCase(),
         sector: payload.sector,

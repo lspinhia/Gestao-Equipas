@@ -38,7 +38,7 @@
       { id: 'mono', label: 'Monoespaçada', sample: 'Aa Bb · 123', stack: '"Cascadia Mono", Consolas, "Courier New", monospace' }
     ],
 
-    TITLES: ['Dr.', 'Dr.ª', 'Prof.', 'Prof.ª', 'Enf.º', 'Enf.ª', 'Aluno(a)', 'Outro(a)'],
+    TITLES: ['', 'Dr.', 'Dr.ª', 'Prof.', 'Prof.ª', 'Enf.º', 'Enf.ª', 'Aluno(a)', 'Outro(a)'],
 
     MEDICAL_SPECIALTIES: [
       'Anatomia Patológica',

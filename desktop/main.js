@@ -3,6 +3,8 @@
 const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
 
+app.commandLine.appendSwitch('lang', 'pt-PT');
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360,
