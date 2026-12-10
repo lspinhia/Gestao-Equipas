@@ -88,8 +88,8 @@
       '  </div>' +
       '  <div class="form-field"><label for="abs-start">Data Início</label><input type="date" id="abs-start" class="input" value="' + App.escapeHtml(startVal) + '"' + dis + '></div>' +
       '  <div class="form-field"><label for="abs-end">Data Fim</label><input type="date" id="abs-end" class="input" value="' + App.escapeHtml(endVal) + '"' + dis + '></div>' +
-      '  <div class="form-field"><label for="abs-reason">Razão da Ausência</label><select id="abs-reason" class="input-select"' + dis + '>' + reasonOptions + '</select></div>' +
-      '  <div class="form-field"><label for="abs-period">Período</label><select id="abs-period" class="input-select"' + dis + '>' + periodOptions + '</select></div>' +
+      '  <div class="form-field"><label for="abs-reason"><span class="tip-label" data-tooltip="Apenas a razão Férias desconta no plafond anual de férias do membro.">Razão da Ausência</span></label><select id="abs-reason" class="input-select"' + dis + '>' + reasonOptions + '</select></div>' +
+      '  <div class="form-field"><label for="abs-period"><span class="tip-label" data-tooltip="Dia completo conta 1,0 dia útil; Manhã ou Tarde conta 0,5 dia útil.">Período</span></label><select id="abs-period" class="input-select"' + dis + '>' + periodOptions + '</select></div>' +
       (user.role === 'coordenador' && canEdit ? (
         '<div class="form-field full"><label for="abs-status">Estado</label><select id="abs-status" class="input-select">' +
         '<option value="aprovada"' + (statusVal === 'aprovada' ? ' selected' : '') + '>Aprovada</option>' +
@@ -282,14 +282,14 @@
       '<form class="form-grid">' +
       '  <div class="form-field"><label for="mem-title">Título</label><select id="mem-title" class="input-select">' + titleOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-name">Nome</label><input type="text" id="mem-name" class="input" value="' + App.escapeHtml(m.name) + '" placeholder="Ex.: Ana Silva"></div>' +
-      '  <div class="form-field full"><label for="mem-email">Email (para login na Cloud)</label><input type="email" id="mem-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="ana.silva@equipa.pt"></div>' +
+      '  <div class="form-field full"><label for="mem-email"><span class="tip-label" data-tooltip="Usado para associar automaticamente a conta quando o membro inicia sessão na Cloud.">Email (para login na Cloud)</span></label><input type="email" id="mem-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="ana.silva@equipa.pt"></div>' +
       '  <div class="form-field"><label for="mem-sector">Sector</label><select id="mem-sector" class="input-select">' + sectorOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-category">Categoria</label><select id="mem-category" class="input-select">' + catOpts + '</select></div>' +
       '  <div class="form-field full"><label for="mem-specialty">Especialidade (Ordem dos Médicos)</label><select id="mem-specialty" class="input-select">' + specOpts + '</select></div>' +
-      '  <div class="form-field"><label for="mem-role">Perfil de Acesso</label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
-      '  <div class="form-field"><label for="mem-quota">Plafond Anual Férias (dias)</label><input type="number" id="mem-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
-      '  <div class="form-field"><label for="mem-stay-start">Permanência — Data Início</label><input type="date" id="mem-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
-      '  <div class="form-field"><label for="mem-stay-end">Permanência — Data Fim</label><input type="date" id="mem-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +
+      '  <div class="form-field"><label for="mem-role"><span class="tip-label" data-tooltip="Define o âmbito de permissões: Coordenador (total), Gestor de Sector (aprova no sector), Membro (submete pedidos) ou Consulta (leitura).">Perfil de Acesso</span></label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="mem-quota"><span class="tip-label" data-tooltip="Número máximo anual de dias úteis de férias atribuídos ao elemento (predefinição: 22).">Plafond Anual Férias (dias)</span></label><input type="number" id="mem-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
+      '  <div class="form-field"><label for="mem-stay-start"><span class="tip-label" data-tooltip="Para colocações temporárias (ex.: internos em estágio). Deixar vazio se elemento permanente.">Permanência — Data Início</span></label><input type="date" id="mem-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
+      '  <div class="form-field"><label for="mem-stay-end"><span class="tip-label" data-tooltip="Último dia da colocação temporária na equipa. Deixar vazio se permanente.">Permanência — Data Fim</span></label><input type="date" id="mem-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +
       '  <div class="form-field full"><small style="color:var(--text-light);">Deixe as datas de permanência vazias para elementos permanentes; preencha apenas para colocações temporárias no sector.</small></div>' +
       '  <div class="form-field full"><label class="checkbox-label"><input type="checkbox" id="mem-active"' + (m.active !== false ? ' checked' : '') + '> Membro ativo</label></div>' +
       '</form>'

@@ -4,7 +4,7 @@
   var App = global.App = global.App || {};
   var D = App.Dates;
 
-  var FOOTER_TEXT = '(c) Luís Santos Pinheiro - created with Antigravity';
+  var FOOTER_TEXT = (App.getCopyrightText && App.getCopyrightText()) || '© 2026 Luís Santos Pinheiro - created with Antigravity';
   var THIN_BORDER = {
     top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
     left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
@@ -761,7 +761,7 @@
 
       var isBlank = !rawTitle && !rawName && !rawEmail && !rawSector && !rawCategory;
       if (isBlank) continue;
-      if (rawTitle.indexOf('(c)') === 0 || rawName.indexOf('(c)') === 0) continue;
+      if (rawTitle.indexOf('(c)') === 0 || rawTitle.indexOf('©') === 0 || rawName.indexOf('(c)') === 0 || rawName.indexOf('©') === 0) continue;
 
       var rowErrors = [];
       if (!rawName) rowErrors.push('Nome em falta');

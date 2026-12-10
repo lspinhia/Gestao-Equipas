@@ -237,8 +237,8 @@
       '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-csv">Exportar CSV</button>' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-xlsx">Exportar XLSX</button>' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="team-export-pdf">Exportar PDF</button>' +
-      (canManage ? '<button type="button" class="btn btn-secondary btn-sm" id="team-download-template">Modelo XLSX</button>' : '') +
-      (canManage ? '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">Importar XLSX<input type="file" id="team-import-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;"></label>' : '') +
+      (canManage ? '<button type="button" class="btn btn-secondary btn-sm" id="team-download-template" data-tooltip="Descarregar ficheiro Excel modelo em branco (com listas suspensas e instruções) para preencher e importar a equipa.">Modelo XLSX</button>' : '') +
+      (canManage ? '<label class="btn btn-secondary btn-sm" style="cursor:pointer;" data-tooltip="Importar membros a partir do Modelo XLSX. Elementos com email ou nome já existentes são atualizados sem duplicar.">Importar XLSX<input type="file" id="team-import-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;"></label>' : '') +
       (canManage ? '<button type="button" class="btn btn-primary btn-sm" id="btn-add-member">+ Adicionar Membro</button>' : '') +
       '      </div>' +
       '    </div>' +
@@ -250,7 +250,7 @@
       '      <select class="input-select" id="team-status-flt" aria-label="Filtrar por estado">' + statusOpts + '</select>' +
       '      <button type="button" class="btn btn-ghost btn-sm" id="team-flt-reset">Limpar</button>' +
       '    </div>' +
-      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome / Email</th><th>Sector</th><th>Categoria</th><th>Especialidade</th><th>Permanência</th><th>Perfil de Acesso</th><th class="num">Férias (' + year + ')</th><th>Estado</th>' + (canManage ? '<th>Ações</th>' : '') + '</tr></thead><tbody>' +
+      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome / Email</th><th><span class="tip-label" data-tooltip="Unidade ou equipa de alocação (ex.: 1-D, 2-A, 2-C, Coordenação).">Sector</span></th><th><span class="tip-label" data-tooltip="Categoria profissional utilizada nos mapas de cobertura mínima.">Categoria</span></th><th><span class="tip-label" data-tooltip="Especialidade clínica ou área funcional do elemento.">Especialidade</span></th><th><span class="tip-label" data-tooltip="Datas de colocação na equipa. Elementos permanentes não têm limite de datas.">Permanência</span></th><th><span class="tip-label" data-tooltip="Nível de permissões: Coordenador, Gestor de Sector, Membro ou Consulta.">Perfil de Acesso</span></th><th class="num"><span class="tip-label" data-tooltip="Dias úteis de férias aprovados vs. plafond anual configurado para o elemento.">Férias (' + year + ')</span></th><th>Estado</th>' + (canManage ? '<th>Ações</th>' : '') + '</tr></thead><tbody>' +
       (rows || '<tr><td colspan="' + (canManage ? 9 : 8) + '" class="empty-state">Sem membros para os filtros selecionados.</td></tr>') +
       '    </tbody></table></div>' +
       '  </div>' +
@@ -267,7 +267,11 @@
     // Regras de cobertura mínima
     var ruleColumns = ['Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro', 'TOTAL'];
     var ruleHeaders = ruleColumns.map(function (c) {
-      return '<th class="num">' + App.escapeHtml(c === 'TOTAL' ? 'Mín. Total' : App.getCategoryMeta(c).short) + '</th>';
+      var lbl = c === 'TOTAL' ? 'Mín. Total' : App.getCategoryMeta(c).short;
+      var tip = c === 'TOTAL'
+        ? 'Número mínimo total de elementos presentes no sector (todas as categorias somadas).'
+        : 'Número mínimo de elementos presentes da categoria ' + App.getCategoryMeta(c).label + '.';
+      return '<th class="num"><span class="tip-label" data-tooltip="' + App.escapeHtml(tip) + '">' + App.escapeHtml(lbl) + '</span></th>';
     }).join('');
 
     var ruleRows = App.CONFIG.SECTORS.map(function (s) {
@@ -296,43 +300,93 @@
     }).join('');
 
     var isCloud = state.mode === 'cloud';
+    var activeThemeMode = App.UI.getTheme ? App.UI.getTheme() : 'light';
+    var activePalette = App.UI.getPalette ? App.UI.getPalette() : 'teal';
+    var activeFont = App.UI.getFont ? App.UI.getFont() : 'system';
+
+    var paletteButtons = (App.CONFIG.COLOR_THEMES || []).map(function (t) {
+      var isAct = t.id === activePalette;
+      return (
+        '<button type="button" class="theme-swatch-btn' + (isAct ? ' active' : '') + '" data-select-palette="' + App.escapeHtml(t.id) + '" data-tooltip="' + App.escapeHtml(t.description) + '">' +
+        '  <span class="theme-swatch-dots">' +
+        '    <span class="theme-swatch-dot" style="background:' + App.escapeHtml(t.swatchSidebar) + '"></span>' +
+        '    <span class="theme-swatch-dot" style="background:' + App.escapeHtml(t.swatchPrimary) + '"></span>' +
+        '    <span class="theme-swatch-dot" style="background:' + App.escapeHtml(t.swatchAccent) + '"></span>' +
+        '  </span>' +
+        '  <span class="theme-swatch-meta">' +
+        '    <strong>' + App.escapeHtml(t.label) + '</strong>' +
+        '    <small>' + App.escapeHtml(t.description) + '</small>' +
+        '  </span>' +
+        '</button>'
+      );
+    }).join('');
+
+    var fontButtons = (App.CONFIG.FONT_THEMES || []).map(function (f) {
+      var isAct = f.id === activeFont;
+      return (
+        '<button type="button" class="font-choice-btn' + (isAct ? ' active' : '') + '" data-select-font="' + App.escapeHtml(f.id) + '" style="font-family:' + App.escapeHtml(f.stack) + ';">' +
+        '  <span class="font-choice-sample">' + App.escapeHtml(f.sample) + '</span>' +
+        '  <span class="font-choice-label">' + App.escapeHtml(f.label) + '</span>' +
+        '</button>'
+      );
+    }).join('');
 
     return (
       '<div class="stack-md">' +
       '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">Regras de Cobertura Mínima (Presentes em dias úteis)</h3></div>' +
-      '    <p style="margin:0 0 12px;color:#475569;font-size:13px;">Defina o mínimo de elementos presentes por sector/categoria (0 = sem mínimo exigido). Os alertas aparecem nos calendários, nas análises e nas aprovações.</p>' +
+      '    <div class="card-header">' +
+      '      <h3 class="card-title"><span class="tip-label" data-tooltip="Personalize o tema de cores, modo claro/escuro e tipo de letra. As preferências são guardadas neste dispositivo.">Aparência &amp; Interface (Cores &amp; Fontes)</span></h3>' +
+      '      <div class="segmented">' +
+      '        <button type="button" class="segmented-btn' + (activeThemeMode === 'light' ? ' active' : '') + '" data-select-mode="light">Modo Claro</button>' +
+      '        <button type="button" class="segmented-btn' + (activeThemeMode === 'dark' ? ' active' : '') + '" data-select-mode="dark">Modo Escuro</button>' +
+      '      </div>' +
+      '    </div>' +
+      '    <div class="stack-md">' +
+      '      <div>' +
+      '        <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:8px;">Tema de Cores &amp; Grafismo</div>' +
+      '        <div class="theme-swatch-grid">' + paletteButtons + '</div>' +
+      '      </div>' +
+      '      <div>' +
+      '        <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:8px;">Tipo de Letra (Fonte da Interface)</div>' +
+      '        <div class="font-choice-grid">' + fontButtons + '</div>' +
+      '      </div>' +
+      '    </div>' +
+      '  </div>' +
+
+      '  <div class="card">' +
+      '    <div class="card-header"><h3 class="card-title"><span class="tip-label" data-tooltip="Define os limites mínimos de elementos presentes (em FTE) em dias úteis. Valores abaixo do mínimo geram alertas visuais.">Regras de Cobertura Mínima (Presentes em dias úteis)</span></h3></div>' +
+      '    <p style="margin:0 0 12px;color:var(--text-muted);font-size:13px;">Defina o mínimo de elementos presentes por sector/categoria (0 = sem mínimo exigido). Os alertas aparecem nos calendários, nas análises e nas aprovações.</p>' +
       '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Sector</th>' + ruleHeaders + '</tr></thead><tbody>' + ruleRows + '</tbody></table></div>' +
       '  </div>' +
 
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">Partilha na Cloud &amp; Acessos Diferenciados (Supabase)</h3><span class="badge ' + (isCloud ? 'badge-status-aprovada' : 'badge-status-pendente') + '">' + (isCloud ? 'Ligado à Cloud' : 'Modo Local') + '</span></div>' +
-      '    <p style="margin:0 0 12px;color:#475569;font-size:13px;">Para partilhar a aplicação por link com logins reais e permissões protegidas na base de dados (RLS), crie um projeto gratuito no Supabase, execute o ficheiro <code>supabase/schema.sql</code> e cole aqui as credenciais públicas.</p>' +
+      '    <p style="margin:0 0 12px;color:var(--text-muted);font-size:13px;">Para partilhar a aplicação por link com logins reais e permissões protegidas na base de dados (RLS), crie um projeto gratuito no Supabase, execute o ficheiro <code>supabase/schema.sql</code> e cole aqui as credenciais públicas.</p>' +
       '    <div class="form-grid">' +
-      '      <div class="form-field"><label for="sb-url">Project URL</label><input type="url" id="sb-url" class="input" placeholder="https://xxxxx.supabase.co" value="' + App.escapeHtml(cloudCfg.url) + '"></div>' +
-      '      <div class="form-field"><label for="sb-key">Anon Public Key</label><input type="text" id="sb-key" class="input" placeholder="eyJ..." value="' + App.escapeHtml(cloudCfg.anonKey) + '"></div>' +
+      '      <div class="form-field"><label for="sb-url"><span class="tip-label" data-tooltip="Endereço HTTPS único do projeto Supabase (encontrado em Project Settings → API).">Project URL</span></label><input type="url" id="sb-url" class="input" placeholder="https://xxxxx.supabase.co" value="' + App.escapeHtml(cloudCfg.url) + '"></div>' +
+      '      <div class="form-field"><label for="sb-key"><span class="tip-label" data-tooltip="Chave pública (publishable / anon key) segura para utilização no cliente; os acessos são protegidos por RLS na base de dados.">Anon Public Key</span></label><input type="text" id="sb-key" class="input" placeholder="eyJ..." value="' + App.escapeHtml(cloudCfg.anonKey) + '"></div>' +
       '    </div>' +
       '    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
       '      <button type="button" class="btn btn-primary btn-sm" id="btn-save-cloud">Guardar Configuração Supabase</button>' +
       (App.Cloud.isConfigured() && !isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-login">Entrar / Criar Conta</button>' : '') +
-      (isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-push-local">Enviar Dados Locais para Cloud</button>' : '') +
+      (isCloud ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-push-local" data-tooltip="Copia membros, ausências e regras guardados localmente neste dispositivo para a base de dados Cloud.">Enviar Dados Locais para Cloud</button>' : '') +
       (isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-cloud-logout">Terminar Sessão Cloud</button>' : '') +
       '    </div>' +
       '  </div>' +
 
       '  <div class="grid-2">' +
       '    <div class="card">' +
-      '      <div class="card-header"><h3 class="card-title">Feriados de Portugal (' + year + ') &amp; Municipais</h3></div>' +
+      '      <div class="card-header"><h3 class="card-title"><span class="tip-label" data-tooltip="Feriados nacionais de Portugal (incluindo móveis) e Feriado Municipal de Lisboa (13 de Junho) não descontam dias úteis de férias.">Feriados de Portugal (' + year + ') &amp; Municipais</span></h3></div>' +
       (canEdit ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><input type="date" id="hol-date" class="input"><input type="text" id="hol-name" class="input" placeholder="Nome (ex.: Feriado Municipal)" style="flex:1;"><button type="button" class="btn btn-secondary btn-sm" id="btn-add-holiday">Adicionar</button></div>' : '') +
       '      <div class="table-wrap" style="max-height:280px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Data</th><th>Feriado</th><th>Tipo</th><th>Ação</th></tr></thead><tbody>' + defMunicipalRows + customRows + natHolidays + '</tbody></table></div>' +
       '    </div>' +
       '    <div class="card">' +
-      '      <div class="card-header"><h3 class="card-title">Backup &amp; Dados Locais</h3></div>' +
-      '      <p style="margin:0 0 12px;color:#475569;font-size:13px;">Exporte os dados da equipa para segurança ou transfira o ficheiro JSON para outro computador.</p>' +
+      '      <div class="card-header"><h3 class="card-title"><span class="tip-label" data-tooltip="Exporte um ficheiro JSON completo como cópia de segurança ou para transferir dados entre dispositivos em Modo Local.">Backup &amp; Dados Locais</span></h3></div>' +
+      '      <p style="margin:0 0 12px;color:var(--text-muted);font-size:13px;">Exporte os dados da equipa para segurança ou transfira o ficheiro JSON para outro computador.</p>' +
       '      <div style="display:flex;gap:8px;flex-wrap:wrap;">' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Exportar Backup JSON</button>' +
       (!isCloud ? '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">Importar JSON<input type="file" id="inp-import-json" accept="application/json" style="display:none;"></label>' : '') +
-      (!isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-clear-local">Limpar Dados Locais</button>' : '') +
+      (!isCloud ? '<button type="button" class="btn btn-danger btn-sm" id="btn-clear-local" data-tooltip="Apaga todos os dados locais guardados neste dispositivo, reiniciando a aplicação vazia.">Limpar Dados Locais</button>' : '') +
       '      </div>' +
       '    </div>' +
       '  </div>' +
@@ -361,7 +415,7 @@
       '      <div style="flex:1;min-width:220px;">' +
       '        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
       '          <h2 style="margin:0;font-size:20px;">Gestão de Pessoas</h2>' +
-      '          <span class="badge badge-sector">v1.0.0</span>' +
+      '          <span class="badge badge-sector">v' + App.escapeHtml(App.CONFIG.APP_VERSION) + '</span>' +
       '          <span class="badge ' + (isCloud ? 'badge-status-aprovada' : 'badge-status-pendente') + '">' + (isCloud ? 'Cloud Sincronizada' : 'Modo Local') + '</span>' +
       '        </div>' +
       '        <p style="margin:6px 0 0;color:var(--text-muted);font-size:13.5px;line-height:1.5;">' +
@@ -403,9 +457,9 @@
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">Créditos &amp; Copyright</h3></div>' +
       '    <p style="margin:0;font-size:13.5px;color:var(--text-muted);line-height:1.6;">' +
-      '      <strong>Autor:</strong> Luís Filipe Pereira dos Santos Pinheiro<br>' +
+      '      <strong>Autor:</strong> ' + App.escapeHtml(App.CONFIG.AUTHOR) + '<br>' +
       '      <strong>Tecnologia:</strong> HTML5, CSS3, JavaScript, ExcelJS, jsPDF, Supabase (PostgreSQL + Auth + RLS + Realtime) e Electron (Desktop Windows)<br>' +
-      '      <strong>Copyright:</strong> (c) Luís Santos Pinheiro - created with Antigravity' +
+      '      <strong>Copyright:</strong> ' + App.escapeHtml(App.getCopyrightText()) +
       '    </p>' +
       '  </div>' +
       '</div>'
@@ -556,6 +610,36 @@
   }
 
   function bindSettings(container) {
+    container.querySelectorAll('[data-select-mode]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mode = btn.getAttribute('data-select-mode');
+        if (App.UI.setTheme) App.UI.setTheme(mode);
+        container.querySelectorAll('[data-select-mode]').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-select-palette]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var pal = btn.getAttribute('data-select-palette');
+        if (App.UI.setPalette) App.UI.setPalette(pal);
+        container.querySelectorAll('[data-select-palette]').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-select-font]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var fontId = btn.getAttribute('data-select-font');
+        if (App.UI.setFont) App.UI.setFont(fontId);
+        container.querySelectorAll('[data-select-font]').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+      });
+    });
+
     container.querySelectorAll('.rule-input').forEach(function (inp) {
       inp.addEventListener('change', async function () {
         try {

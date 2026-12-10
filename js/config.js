@@ -5,13 +5,38 @@
 
   App.CONFIG = {
     APP_NAME: 'Gestão de Pessoas',
+    APP_VERSION: '1.0.0',
+    AUTHOR: 'Luís Santos Pinheiro',
+    COPYRIGHT_YEAR: 2026,
+    COPYRIGHT_TEXT: '© 2026 Luís Santos Pinheiro - created with Antigravity',
     DEFAULT_MUNICIPAL_HOLIDAYS: [
       { monthDay: '06-13', name: 'Dia de Santo António (Lisboa)' }
     ],
     STORAGE_KEY: 'gestao_pessoas_v2',
     CLOUD_CFG_KEY: 'planificacao_recursos_supabase_v1',
     THEME_KEY: 'planificacao_recursos_theme_v1',
+    PALETTE_KEY: 'gestao_pessoas_palette_v1',
+    FONT_KEY: 'gestao_pessoas_font_v1',
     DEFAULT_SPECIALTY: 'Medicina Interna',
+
+    COLOR_THEMES: [
+      { id: 'teal', label: 'Verde-Água Clínico', description: 'Tema principal hospitalar', swatchPrimary: '#0f766e', swatchSidebar: '#0f172a', swatchAccent: '#0284c7' },
+      { id: 'ocean', label: 'Azul Hospitalar', description: 'Azul profundo e ciano', swatchPrimary: '#1d4ed8', swatchSidebar: '#0b1f3a', swatchAccent: '#0284c7' },
+      { id: 'indigo', label: 'Índigo Executivo', description: 'Índigo e violeta suave', swatchPrimary: '#4f46e5', swatchSidebar: '#1e1b4b', swatchAccent: '#7c3aed' },
+      { id: 'emerald', label: 'Esmeralda Natural', description: 'Verde botânico equilibrado', swatchPrimary: '#047857', swatchSidebar: '#062c22', swatchAccent: '#10b981' },
+      { id: 'amber', label: 'Âmbar & Terracota', description: 'Tons quentes de contraste', swatchPrimary: '#b45309', swatchSidebar: '#292018', swatchAccent: '#d97706' },
+      { id: 'rose', label: 'Borgonha Clínico', description: 'Carmim elegante e discreto', swatchPrimary: '#be123c', swatchSidebar: '#2a121b', swatchAccent: '#e11d48' },
+      { id: 'slate', label: 'Grafite Minimalista', description: 'Neutro monocromático', swatchPrimary: '#334155', swatchSidebar: '#111827', swatchAccent: '#475569' }
+    ],
+
+    FONT_THEMES: [
+      { id: 'system', label: 'Sistema (Predefinição)', sample: 'Aa Bb · 123', stack: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' },
+      { id: 'humanist', label: 'Humanista Moderna', sample: 'Aa Bb · 123', stack: '"Segoe UI Variable", Calibri, Candara, "Trebuchet MS", sans-serif' },
+      { id: 'clean', label: 'Geométrica Limpa', sample: 'Aa Bb · 123', stack: 'Verdana, Tahoma, Geneva, sans-serif' },
+      { id: 'classic', label: 'Editorial Clássica', sample: 'Aa Bb · 123', stack: 'Georgia, Cambria, "Times New Roman", serif' },
+      { id: 'compact', label: 'Compacta Técnica', sample: 'Aa Bb · 123', stack: 'Bahnschrift, "Arial Narrow", Arial, sans-serif' },
+      { id: 'mono', label: 'Monoespaçada', sample: 'Aa Bb · 123', stack: '"Cascadia Mono", Consolas, "Courier New", monospace' }
+    ],
 
     TITLES: ['Dr.', 'Dr.ª', 'Prof.', 'Prof.ª', 'Enf.º', 'Enf.ª', 'Aluno(a)', 'Outro(a)'],
 
@@ -181,6 +206,10 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  };
+
+  App.getCopyrightText = function () {
+    return '© ' + App.CONFIG.COPYRIGHT_YEAR + ' ' + App.CONFIG.AUTHOR + ' - created with Antigravity';
   };
 
   App.uuid = function () {

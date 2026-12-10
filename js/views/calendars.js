@@ -130,7 +130,7 @@
       '      <select class="input-select" id="flt-category" aria-label="Filtrar por categoria">' + catOpts + '</select>' +
       '      <select class="input-select" id="flt-member" aria-label="Filtrar por pessoa">' + memberOpts + '</select>' +
       '      <select class="input-select" id="flt-reason" aria-label="Filtrar por razão">' + reasonOpts + '</select>' +
-      '      <label class="checkbox-label"><input type="checkbox" id="flt-pending"' + (ui.filters.includePending ? ' checked' : '') + '> Incluir pendentes</label>' +
+      '      <label class="checkbox-label" data-tooltip="Inclui pedidos pendentes de aprovação nos calendários e no cálculo de presenças."><input type="checkbox" id="flt-pending"' + (ui.filters.includePending ? ' checked' : '') + '> Incluir pendentes</label>' +
       '      <button type="button" class="btn btn-ghost btn-sm" id="flt-reset">Limpar</button>' +
       '    </div>' +
       '  </div>' +
@@ -147,8 +147,8 @@
     var subToggle = (
       '<div class="card-header" style="margin-bottom:0;">' +
       '  <div class="segmented">' +
-      '    <button type="button" class="segmented-btn' + (ui.annualMode === 'heatmap' ? ' active' : '') + '" data-annual-mode="heatmap">Mapa Anual (12 Meses)</button>' +
-      '    <button type="button" class="segmented-btn' + (ui.annualMode === 'gantt' ? ' active' : '') + '" data-annual-mode="gantt">Linha Temporal por Pessoa</button>' +
+      '    <button type="button" class="segmented-btn' + (ui.annualMode === 'heatmap' ? ' active' : '') + '" data-annual-mode="heatmap" data-tooltip="Mapa anual de calor: intensidade de cor indica o número de ausências em cada dia.">Mapa Anual (12 Meses)</button>' +
+      '    <button type="button" class="segmented-btn' + (ui.annualMode === 'gantt' ? ' active' : '') + '" data-annual-mode="gantt" data-tooltip="Linha temporal mensal por pessoa ao longo de todo o ano.">Linha Temporal por Pessoa</button>' +
       '  </div>' +
       '  <span style="font-size:12px;color:var(--text-light);">Clique em qualquer dia para abrir o detalhe diário</span>' +
       '</div>'
@@ -451,10 +451,10 @@
       '  <div class="summary-matrix-wrap"><table class="summary-matrix">' +
       '    <thead><tr><th class="col-cat">Categoria / Indicador</th>' + headCols + '<th>Média/Dia</th></tr></thead>' +
       '    <tbody>' +
-      '      <tr class="group-row"><td colspan="' + (numDays + 2) + '">Presentes por Categoria (FTE)</td></tr>' +
+      '      <tr class="group-row"><td colspan="' + (numDays + 2) + '"><span class="tip-label" data-tooltip="FTE (Full-Time Equivalent): dia completo vale 1,0 e meio-dia (Manhã ou Tarde) vale 0,5.">Presentes por Categoria (FTE)</span></td></tr>' +
       presentCatRows +
       totalPresentRow +
-      '      <tr class="group-row"><td colspan="' + (numDays + 2) + '">Ausentes por Categoria (FTE)</td></tr>' +
+      '      <tr class="group-row"><td colspan="' + (numDays + 2) + '"><span class="tip-label" data-tooltip="FTE (Full-Time Equivalent): dia completo ausente vale 1,0 e meio-dia vale 0,5.">Ausentes por Categoria (FTE)</span></td></tr>' +
       absentCatRows +
       totalAbsentRow +
       '      <tr class="group-row"><td colspan="' + (numDays + 2) + '">Capacidade Diária</td></tr>' +
@@ -576,7 +576,7 @@
       '<div class="week-table-wrap"><table class="week-table">' +
       '<thead><tr><th class="col-member">Membro</th>' + headerCols + '</tr></thead>' +
       '<tbody>' + (bodyRows.join('') || '<tr><td colspan="8" class="empty-state">Sem membros para mostrar.</td></tr>') + '</tbody>' +
-      '<tfoot><tr class="week-footer-row"><td class="col-member"><strong>Presentes por Categoria</strong><br><small style="color:var(--text-light);">Equivalente dia completo (FTE)</small></td>' + footerCells + '</tr></tfoot>' +
+      '<tfoot><tr class="week-footer-row"><td class="col-member"><strong>Presentes por Categoria</strong><br><small class="tip-label" style="color:var(--text-light);" data-tooltip="FTE (Full-Time Equivalent): presença em dia completo = 1,0; meio-dia (Manhã/Tarde) = 0,5.">Equivalente dia completo (FTE)</small></td>' + footerCells + '</tr></tfoot>' +
       '</table></div></div>'
     );
   }
@@ -693,7 +693,7 @@
       banners.join('') +
       '<div class="grid-4">' + kpiCards + '</div>' +
       '<div class="grid-2">' +
-      '  <div class="card"><div class="card-header"><h3 class="card-title" style="color:var(--success);">Presentes por Categoria</h3><span class="badge" style="background:var(--success-soft);color:var(--banner-success-text);">' + D.formatNumberPT(snap.totals.presentFTE) + ' FTE (' + snap.totals.presenceRate + '%)</span></div><div class="day-list-card">' + presentBlocks + '</div></div>' +
+      '  <div class="card"><div class="card-header"><h3 class="card-title" style="color:var(--success);">Presentes por Categoria</h3><span class="badge" style="background:var(--success-soft);color:var(--banner-success-text);" data-tooltip="FTE (Full-Time Equivalent): dia completo = 1,0; meio-dia (Manhã/Tarde) = 0,5.">' + D.formatNumberPT(snap.totals.presentFTE) + ' FTE (' + snap.totals.presenceRate + '%)</span></div><div class="day-list-card">' + presentBlocks + '</div></div>' +
       '  <div class="card"><div class="card-header"><h3 class="card-title" style="color:var(--danger);">Ausentes por Categoria</h3><span class="badge" style="background:var(--danger-soft);color:var(--banner-danger-text);">' + (snap.totals.absentFull + snap.totals.partial) + ' pessoa(s)</span></div><div class="day-list-card">' + absentBlocks + '</div></div>' +
       '</div>' +
       '<div class="card">' +

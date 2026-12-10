@@ -110,7 +110,7 @@
       '      <select class="input-select" id="an-sector">' + sectorOpts + '</select>' +
       '      <select class="input-select" id="an-category">' + catOpts + '</select>' +
       '      <select class="input-select" id="an-reason">' + reasonOpts + '</select>' +
-      '      <label class="checkbox-label"><input type="checkbox" id="an-pending"' + (ui.filters.includePending ? ' checked' : '') + '> Incluir pendentes</label>' +
+      '      <label class="checkbox-label" data-tooltip="Quando ativo, inclui também pedidos com estado Pendente nas métricas e gráficos."><input type="checkbox" id="an-pending"' + (ui.filters.includePending ? ' checked' : '') + '> Incluir pendentes</label>' +
       '    </div>' +
       '  </div>' +
       '</div>'
@@ -120,10 +120,10 @@
   function renderKPIs(data) {
     return (
       '<div class="grid-4">' +
-      '  <div class="kpi-card"><div class="kpi-label">Taxa Média de Presença</div><div class="kpi-value">' + data.avgPresenceRate + '%</div><div class="kpi-sub">' + data.membersCount + ' membros · ' + data.workingDaysCount + ' dias úteis</div></div>' +
-      '  <div class="kpi-card"><div class="kpi-label">Total Dias de Ausência</div><div class="kpi-value">' + D.formatNumberPT(data.totalWorkingAbsences) + ' <span style="font-size:14px;color:#64748b;font-weight:500;">úteis</span></div><div class="kpi-sub">' + D.formatNumberPT(data.totalCalendarAbsences) + ' dias de calendário · ' + data.matchingRecordsCount + ' registos</div></div>' +
-      '  <div class="kpi-card"><div class="kpi-label">Dias com Alerta Cobertura</div><div class="kpi-value" style="color:' + (data.alertDaysList.length > 0 ? '#dc2626' : '#16a34a') + ';">' + data.alertDaysList.length + '</div><div class="kpi-sub">' + (data.alertDaysList.length > 0 ? 'Abaixo do mínimo definido' : 'Sem quebras de cobertura') + '</div></div>' +
-      '  <div class="kpi-card"><div class="kpi-label">Pedidos Pendentes no Período</div><div class="kpi-value">' + data.pendingCount + '</div><div class="kpi-sub">' + (ui.filters.includePending ? 'Incluídos nas métricas' : 'Excluídos das métricas') + '</div></div>' +
+      '  <div class="kpi-card"><div class="kpi-label"><span class="tip-label" data-tooltip="Percentagem média de dias úteis em que os elementos estiveram presentes face à sua capacidade ativa no período.">Taxa Média de Presença</span></div><div class="kpi-value">' + data.avgPresenceRate + '%</div><div class="kpi-sub">' + data.membersCount + ' membros · ' + data.workingDaysCount + ' dias úteis</div></div>' +
+      '  <div class="kpi-card"><div class="kpi-label"><span class="tip-label" data-tooltip="Soma dos dias úteis de ausência (excluindo fins-de-semana e feriados). Meios-dias contam como 0,5.">Total Dias de Ausência</span></div><div class="kpi-value">' + D.formatNumberPT(data.totalWorkingAbsences) + ' <span style="font-size:14px;color:#64748b;font-weight:500;">úteis</span></div><div class="kpi-sub">' + D.formatNumberPT(data.totalCalendarAbsences) + ' dias de calendário · ' + data.matchingRecordsCount + ' registos</div></div>' +
+      '  <div class="kpi-card"><div class="kpi-label"><span class="tip-label" data-tooltip="Número de dias úteis em que pelo menos um sector ou categoria ficou abaixo da cobertura mínima definida.">Dias com Alerta Cobertura</span></div><div class="kpi-value" style="color:' + (data.alertDaysList.length > 0 ? '#dc2626' : '#16a34a') + ';">' + data.alertDaysList.length + '</div><div class="kpi-sub">' + (data.alertDaysList.length > 0 ? 'Abaixo do mínimo definido' : 'Sem quebras de cobertura') + '</div></div>' +
+      '  <div class="kpi-card"><div class="kpi-label"><span class="tip-label" data-tooltip="Pedidos de ausência que ainda aguardam aprovação no intervalo selecionado.">Pedidos Pendentes no Período</span></div><div class="kpi-value">' + data.pendingCount + '</div><div class="kpi-sub">' + (ui.filters.includePending ? 'Incluídos nas métricas' : 'Excluídos das métricas') + '</div></div>' +
       '</div>'
     );
   }
@@ -157,7 +157,7 @@
       '    <div class="card"><div class="card-header"><h3 class="card-title">Evolução Mensal por Razão (dias úteis)</h3></div>' + App.Charts.renderStackedBarChart(data.monthlySeries) + '</div>' +
       '    <div class="card"><div class="card-header"><h3 class="card-title">Distribuição por Razão</h3></div>' + App.Charts.renderDonutChart(slices) + '</div>' +
       '  </div>' +
-      '  <div class="card"><div class="card-header"><h3 class="card-title">Dias Críticos de Cobertura Mínima</h3></div>' + alertsHtml + '</div>' +
+      '  <div class="card"><div class="card-header"><h3 class="card-title"><span class="tip-label" data-tooltip="Dias úteis em que a presença efetiva (FTE) ficou abaixo do mínimo configurado em Definições & Cloud.">Dias Críticos de Cobertura Mínima</span></h3></div>' + alertsHtml + '</div>' +
       '</div>'
     );
   }

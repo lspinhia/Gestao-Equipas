@@ -48,6 +48,64 @@
     applyTheme(isDark ? 'light' : 'dark');
   }
 
+  function applyPalette(paletteId) {
+    var list = (App.CONFIG && App.CONFIG.COLOR_THEMES) || [];
+    var valid = list.some(function (t) { return t.id === paletteId; });
+    var chosen = valid ? paletteId : 'teal';
+    if (chosen === 'teal') {
+      document.documentElement.removeAttribute('data-palette');
+    } else {
+      document.documentElement.setAttribute('data-palette', chosen);
+    }
+    try {
+      global.localStorage.setItem(App.CONFIG.PALETTE_KEY, chosen);
+    } catch (e) {}
+    return chosen;
+  }
+
+  function getPalette() {
+    return document.documentElement.getAttribute('data-palette') || 'teal';
+  }
+
+  function initPalette() {
+    var saved = 'teal';
+    try {
+      saved = global.localStorage.getItem(App.CONFIG.PALETTE_KEY) || 'teal';
+    } catch (e) {}
+    applyPalette(saved);
+  }
+
+  function applyFont(fontId) {
+    var list = (App.CONFIG && App.CONFIG.FONT_THEMES) || [];
+    var valid = list.some(function (f) { return f.id === fontId; });
+    var chosen = valid ? fontId : 'system';
+    if (chosen === 'system') {
+      document.documentElement.removeAttribute('data-font');
+    } else {
+      document.documentElement.setAttribute('data-font', chosen);
+    }
+    try {
+      global.localStorage.setItem(App.CONFIG.FONT_KEY, chosen);
+    } catch (e) {}
+    return chosen;
+  }
+
+  function getFont() {
+    return document.documentElement.getAttribute('data-font') || 'system';
+  }
+
+  function initFont() {
+    var saved = 'system';
+    try {
+      saved = global.localStorage.getItem(App.CONFIG.FONT_KEY) || 'system';
+    } catch (e) {}
+    applyFont(saved);
+  }
+
+  function getTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  }
+
   function toast(message, type) {
     var container = document.getElementById('toast-container');
     if (!container) return;
@@ -60,7 +118,15 @@
     }, 3800);
   }
 
-  App.UI = { toast: toast };
+  App.UI = {
+    toast: toast,
+    getTheme: getTheme,
+    setTheme: applyTheme,
+    getPalette: getPalette,
+    setPalette: applyPalette,
+    getFont: getFont,
+    setFont: applyFont
+  };
 
   function updateChrome() {
     var state = App.Store.getState();
@@ -264,10 +330,109 @@
     }
   }
 
+  function initTooltips() {
+    var tipEl = document.getElementById('app-tooltip');
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.id = 'app-tooltip';
+      tipEl.className = 'app-tooltip';
+      tipEl.setAttribute('role', 'tooltip');
+      tipEl.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(tipEl);
+    }
+
+    var activeTarget = null;
+    var showTimer = null;
+
+    function hideTip() {
+      if (showTimer) {
+        clearTimeout(showTimer);
+        showTimer = null;
+      }
+      activeTarget = null;
+      tipEl.classList.remove('visible');
+      tipEl.setAttribute('aria-hidden', 'true');
+    }
+
+    function positionTip(target) {
+      var rect = target.getBoundingClientRect();
+      tipEl.style.left = '0px';
+      tipEl.style.top = '0px';
+      var tipRect = tipEl.getBoundingClientRect();
+      var margin = 8;
+
+      var left = rect.left + (rect.width / 2) - (tipRect.width / 2);
+      if (left < margin) left = margin;
+      if (left + tipRect.width > global.innerWidth - margin) {
+        left = Math.max(margin, global.innerWidth - tipRect.width - margin);
+      }
+
+      var top = rect.top - tipRect.height - 8;
+      if (top < margin) {
+        top = rect.bottom + 8;
+      }
+      if (top + tipRect.height > global.innerHeight - margin) {
+        top = Math.max(margin, global.innerHeight - tipRect.height - margin);
+      }
+
+      tipEl.style.left = Math.round(left) + 'px';
+      tipEl.style.top = Math.round(top) + 'px';
+    }
+
+    function scheduleTip(target) {
+      var text = target.getAttribute('data-tooltip');
+      if (!text) return;
+      if (showTimer) clearTimeout(showTimer);
+      activeTarget = target;
+      showTimer = setTimeout(function () {
+        if (activeTarget !== target || !document.body.contains(target)) return;
+        tipEl.textContent = text;
+        tipEl.classList.add('visible');
+        tipEl.setAttribute('aria-hidden', 'false');
+        positionTip(target);
+      }, 140);
+    }
+
+    document.addEventListener('mouseover', function (e) {
+      var target = e.target && e.target.closest ? e.target.closest('[data-tooltip]') : null;
+      if (!target) {
+        if (activeTarget) hideTip();
+        return;
+      }
+      if (target !== activeTarget) {
+        scheduleTip(target);
+      }
+    });
+
+    document.addEventListener('mouseout', function (e) {
+      if (!activeTarget) return;
+      var related = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-tooltip]') : null;
+      if (related !== activeTarget) {
+        hideTip();
+      }
+    });
+
+    document.addEventListener('focusin', function (e) {
+      var target = e.target && e.target.closest ? e.target.closest('[data-tooltip]') : null;
+      if (target) scheduleTip(target);
+    });
+
+    document.addEventListener('focusout', hideTip);
+    document.addEventListener('mousedown', hideTip);
+    document.addEventListener('scroll', hideTip, true);
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initTheme();
+    initPalette();
+    initFont();
+    var footerEl = document.getElementById('app-footer-text');
+    if (footerEl && App.getCopyrightText) {
+      footerEl.textContent = App.getCopyrightText();
+    }
     bindGlobalEvents();
     initPWA();
+    initTooltips();
     App.Store.subscribe(renderMain);
     App.Store.init();
   });
