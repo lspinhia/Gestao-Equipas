@@ -15,6 +15,7 @@
   function getFilteredTeamMembers(flt) {
     flt = flt || teamFilters;
     return App.Store.getState().members.filter(function (m) {
+      if (!App.Store.Permissions.canViewMember(m)) return false;
       if (flt.sector && flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
       if (flt.category && flt.category !== 'ALL' && m.category !== flt.category) return false;
       if (flt.role && flt.role !== 'ALL' && m.role !== flt.role) return false;
@@ -47,7 +48,7 @@
       return '<div class="banner banner-info"><div>O perfil <strong>Consulta</strong> tem acesso apenas de leitura e não submete nem aprova pedidos.</div></div>';
     }
 
-    if (user.role === 'membro') {
+    if (App.isMemberRole(user.role)) {
       var year = D.parseISO(D.todayISO()).getFullYear();
       var vac = App.Store.getMemberVacationBalance(user.id, year);
       var myAbsences = state.absences.filter(function (a) { return a.memberId === user.id; })
@@ -171,10 +172,40 @@
   }
 
   function renderTeam() {
+    var user = App.Store.getCurrentUser();
     var canManage = App.Store.Permissions.canManageTeam();
     var state = App.Store.getState();
     var year = D.parseISO(D.todayISO()).getFullYear();
     var members = getFilteredTeamMembers(teamFilters);
+
+    var scopeBanner = '';
+    if (user.role === 'membro') {
+      scopeBanner = '<div class="banner banner-info"><div><strong>Perfil Membro Clássico:</strong> visualiza apenas os seus próprios dados individuais e os totais agregados da equipa (sem identificação nominal de colegas).</div></div>';
+    } else if (user.role === 'membro_plus') {
+      scopeBanner = '<div class="banner banner-info"><div><strong>Perfil Membro Plus:</strong> visualiza todos os elementos do seu sector (<strong>' + App.escapeHtml(user.sector) + '</strong>), excluindo coordenadores.</div></div>';
+    }
+
+    var aggregateCardHtml = '';
+    if (user.role === 'membro') {
+      var aggPool = App.Store.getAggregateActiveMembers();
+      var aggHeaders = App.CONFIG.CATEGORIES.map(function (c) {
+        return '<th class="num">' + App.escapeHtml(c.short) + '</th>';
+      }).join('');
+      var aggRows = App.CONFIG.SECTORS.map(function (s) {
+        var secPool = aggPool.filter(function (pm) { return pm.sector === s.id; });
+        var cols = App.CONFIG.CATEGORIES.map(function (c) {
+          var cnt = secPool.filter(function (pm) { return pm.category === c.id; }).length;
+          return '<td class="num">' + cnt + '</td>';
+        }).join('');
+        return '<tr><td><strong>' + App.escapeHtml(s.label) + '</strong></td>' + cols + '<td class="num"><strong>' + secPool.length + '</strong></td></tr>';
+      }).join('');
+      aggregateCardHtml = (
+        '  <div class="card">' +
+        '    <div class="card-header"><h3 class="card-title">Resumo Agregado da Equipa (Sector × Categoria)</h3><span class="badge badge-sector">' + aggPool.length + ' elemento(s) ativo(s)</span></div>' +
+        '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Sector</th>' + aggHeaders + '<th class="num">Total</th></tr></thead><tbody>' + aggRows + '</tbody></table></div>' +
+        '  </div>'
+      );
+    }
 
     var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
       return '<option value="' + App.escapeHtml(s.id) + '"' + (teamFilters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
@@ -230,6 +261,8 @@
 
     return (
       '<div class="stack-md">' +
+      scopeBanner +
+      aggregateCardHtml +
       '  <div class="card">' +
       '    <div class="card-header">' +
       '      <h3 class="card-title">Membros da Equipa (' + members.length + ')</h3>' +
@@ -250,7 +283,7 @@
       '      <select class="input-select" id="team-status-flt" aria-label="Filtrar por estado">' + statusOpts + '</select>' +
       '      <button type="button" class="btn btn-ghost btn-sm" id="team-flt-reset">Limpar</button>' +
       '    </div>' +
-      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome / Email</th><th><span class="tip-label" data-tooltip="Unidade ou equipa de alocação (ex.: 1-D, 2-A, 2-C, Coordenação).">Sector</span></th><th><span class="tip-label" data-tooltip="Categoria profissional utilizada nos mapas de cobertura mínima.">Categoria</span></th><th><span class="tip-label" data-tooltip="Especialidade clínica ou área funcional do elemento.">Especialidade</span></th><th><span class="tip-label" data-tooltip="Datas de colocação na equipa. Elementos permanentes não têm limite de datas.">Permanência</span></th><th><span class="tip-label" data-tooltip="Nível de permissões: Coordenador, Gestor de Sector, Membro ou Consulta.">Perfil de Acesso</span></th><th class="num"><span class="tip-label" data-tooltip="Dias úteis de férias aprovados vs. plafond anual configurado para o elemento.">Férias (' + year + ')</span></th><th>Estado</th>' + (canManage ? '<th>Ações</th>' : '') + '</tr></thead><tbody>' +
+      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome / Email</th><th><span class="tip-label" data-tooltip="Unidade ou equipa de alocação (ex.: 1-D, 2-A, 2-C, Coordenação).">Sector</span></th><th><span class="tip-label" data-tooltip="Categoria profissional utilizada nos mapas de cobertura mínima.">Categoria</span></th><th><span class="tip-label" data-tooltip="Especialidade clínica ou área funcional do elemento.">Especialidade</span></th><th><span class="tip-label" data-tooltip="Datas de colocação na equipa. Elementos permanentes não têm limite de datas.">Permanência</span></th><th><span class="tip-label" data-tooltip="Nível de permissões: Coordenador, Gestor de Sector, Membro Plus, Membro Clássico ou Consulta.">Perfil de Acesso</span></th><th class="num"><span class="tip-label" data-tooltip="Dias úteis de férias aprovados vs. plafond anual configurado para o elemento.">Férias (' + year + ')</span></th><th>Estado</th>' + (canManage ? '<th>Ações</th>' : '') + '</tr></thead><tbody>' +
       (rows || '<tr><td colspan="' + (canManage ? 9 : 8) + '" class="empty-state">Sem membros para os filtros selecionados.</td></tr>') +
       '    </tbody></table></div>' +
       '  </div>' +
@@ -333,6 +366,8 @@
 
     return (
       '<div class="stack-md">' +
+      scopeBanner +
+      aggregateCardHtml +
       '  <div class="card">' +
       '    <div class="card-header">' +
       '      <h3 class="card-title"><span class="tip-label" data-tooltip="Personalize o tema de cores, modo claro/escuro e tipo de letra. As preferências são guardadas neste dispositivo.">Aparência &amp; Interface (Cores &amp; Fontes)</span></h3>' +
@@ -409,6 +444,8 @@
 
     return (
       '<div class="stack-md">' +
+      scopeBanner +
+      aggregateCardHtml +
       '  <div class="card">' +
       '    <div class="about-hero">' +
       '      <img src="icons/icon-192.png" alt="Gestão de Pessoas" class="about-hero-icon">' +

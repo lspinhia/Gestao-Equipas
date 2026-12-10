@@ -16,7 +16,7 @@ create table if not exists public.members (
   sector text not null check (sector in ('1-D', '2-A', '2-C', 'Coordenação')),
   category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro')),
   specialty text not null default 'Medicina Interna',
-  role text not null default 'membro' check (role in ('coordenador', 'gestor_sector', 'membro', 'consulta')),
+  role text not null default 'membro' check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta')),
   vacation_quota numeric(4,1) not null default 22,
   stay_start_date date,
   stay_end_date date check (stay_end_date is null or stay_start_date is null or stay_end_date >= stay_start_date),
@@ -30,6 +30,27 @@ alter table public.members alter column title set default '';
 alter table public.members add column if not exists specialty text not null default 'Medicina Interna';
 alter table public.members add column if not exists stay_start_date date;
 alter table public.members add column if not exists stay_end_date date;
+
+do $$
+declare
+  v_con text;
+begin
+  select c.conname into v_con
+  from pg_constraint c
+  where c.conrelid = 'public.members'::regclass
+    and c.contype = 'c'
+    and pg_get_constraintdef(c.oid) ilike '%coordenador%'
+    and pg_get_constraintdef(c.oid) ilike '%gestor_sector%';
+  if v_con is not null then
+    execute format('alter table public.members drop constraint %I', v_con);
+  end if;
+  alter table public.members
+    add constraint members_role_check
+    check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta'));
+exception when duplicate_object then
+  null;
+end
+$$;
 
 create table if not exists public.absences (
   id text primary key default gen_random_uuid()::text,
@@ -157,6 +178,99 @@ $$;
 revoke execute on function public.claim_member_profile() from public, anon;
 grant execute on function public.claim_member_profile() to authenticated;
 
+-- Dados agregados anónimos para o perfil Membro Clássico (exclui coordenadores e não expõe nomes/emails/notas)
+create or replace function public.get_anonymous_aggregates()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_role text := private.get_my_role();
+  v_my_id text := private.get_my_member_id();
+  v_members jsonb;
+  v_absences jsonb;
+begin
+  if v_role <> 'membro' then
+    return jsonb_build_object('members', '[]'::jsonb, 'absences', '[]'::jsonb);
+  end if;
+
+  with anon_pool as (
+    select
+      m.id as real_id,
+      'anon-' || row_number() over (order by m.id)::text as anon_id,
+      m.sector,
+      m.category,
+      m.stay_start_date,
+      m.stay_end_date,
+      m.active
+    from public.members m
+    where m.active = true
+      and m.role <> 'coordenador'
+      and m.id <> coalesce(v_my_id, '')
+  ),
+  anon_abs as (
+    select
+      'anon-abs-' || row_number() over (order by a.id)::text as anon_abs_id,
+      p2.anon_id,
+      a.start_date,
+      a.end_date,
+      a.period,
+      a.reason,
+      a.status
+    from public.absences a
+    join anon_pool p2 on p2.real_id = a.member_id
+    where a.status <> 'rejeitada'
+  )
+  select
+    coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object(
+            'id', p.anon_id,
+            'sector', p.sector,
+            'category', p.category,
+            'stayStartDate', p.stay_start_date,
+            'stayEndDate', p.stay_end_date,
+            'active', p.active,
+            'isAnonymous', true
+          )
+        )
+        from anon_pool p
+      ),
+      '[]'::jsonb
+    ),
+    coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object(
+            'id', ab.anon_abs_id,
+            'memberId', ab.anon_id,
+            'startDate', ab.start_date,
+            'endDate', ab.end_date,
+            'period', ab.period,
+            'reason', ab.reason,
+            'status', ab.status,
+            'isAnonymous', true
+          )
+        )
+        from anon_abs ab
+      ),
+      '[]'::jsonb
+    )
+  into v_members, v_absences;
+
+  return jsonb_build_object(
+    'members', coalesce(v_members, '[]'::jsonb),
+    'absences', coalesce(v_absences, '[]'::jsonb)
+  );
+end;
+$$;
+
+revoke execute on function public.get_anonymous_aggregates() from public, anon;
+grant execute on function public.get_anonymous_aggregates() to authenticated;
+
 -- 3. Permissões da Data API e Row Level Security (RLS)
 revoke all on public.members, public.absences, public.coverage_rules, public.app_settings from anon;
 grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings to authenticated;
@@ -167,6 +281,9 @@ alter table public.coverage_rules enable row level security;
 alter table public.app_settings enable row level security;
 
 -- Políticas MEMBERS
+-- Apenas Coordenadores têm acesso aos dados dos coordenadores.
+-- Membro Plus visualiza apenas elementos não-coordenadores do seu sector.
+-- Membro Clássico visualiza apenas o seu próprio registo individual (agregados via RPC anónima).
 drop policy if exists members_select on public.members;
 drop policy if exists members_all_coord on public.members;
 drop policy if exists members_insert_coord on public.members;
@@ -175,7 +292,23 @@ drop policy if exists members_delete_coord on public.members;
 
 create policy members_select on public.members
   for select to authenticated
-  using ((select private.get_my_role()) is not null);
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      role <> 'coordenador'
+      and (
+        (select private.get_my_role()) in ('gestor_sector', 'consulta')
+        or (
+          (select private.get_my_role()) = 'membro_plus'
+          and sector = (select private.get_my_sector())
+        )
+        or (
+          (select private.get_my_role()) = 'membro'
+          and id = (select private.get_my_member_id())
+        )
+      )
+    )
+  );
 
 create policy members_insert_coord on public.members
   for insert to authenticated
@@ -198,7 +331,25 @@ drop policy if exists absences_delete on public.absences;
 
 create policy absences_select on public.absences
   for select to authenticated
-  using ((select private.get_my_role()) is not null);
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or exists (
+      select 1 from public.members m
+      where m.id = member_id
+        and m.role <> 'coordenador'
+        and (
+          (select private.get_my_role()) in ('gestor_sector', 'consulta')
+          or (
+            (select private.get_my_role()) = 'membro_plus'
+            and m.sector = (select private.get_my_sector())
+          )
+          or (
+            (select private.get_my_role()) = 'membro'
+            and m.id = (select private.get_my_member_id())
+          )
+        )
+    )
+  );
 
 create policy absences_insert on public.absences
   for insert to authenticated
@@ -208,11 +359,13 @@ create policy absences_insert on public.absences
       (select private.get_my_role()) = 'gestor_sector'
       and exists (
         select 1 from public.members m
-        where m.id = member_id and m.sector = (select private.get_my_sector())
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
       )
     )
     or (
-      (select private.get_my_role()) = 'membro'
+      (select private.get_my_role()) in ('membro', 'membro_plus')
       and member_id = (select private.get_my_member_id())
       and status = 'pendente'
     )
@@ -226,11 +379,13 @@ create policy absences_update on public.absences
       (select private.get_my_role()) = 'gestor_sector'
       and exists (
         select 1 from public.members m
-        where m.id = member_id and m.sector = (select private.get_my_sector())
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
       )
     )
     or (
-      (select private.get_my_role()) = 'membro'
+      (select private.get_my_role()) in ('membro', 'membro_plus')
       and member_id = (select private.get_my_member_id())
       and status = 'pendente'
     )
@@ -241,11 +396,13 @@ create policy absences_update on public.absences
       (select private.get_my_role()) = 'gestor_sector'
       and exists (
         select 1 from public.members m
-        where m.id = member_id and m.sector = (select private.get_my_sector())
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
       )
     )
     or (
-      (select private.get_my_role()) = 'membro'
+      (select private.get_my_role()) in ('membro', 'membro_plus')
       and member_id = (select private.get_my_member_id())
       and status = 'pendente'
     )
@@ -259,11 +416,13 @@ create policy absences_delete on public.absences
       (select private.get_my_role()) = 'gestor_sector'
       and exists (
         select 1 from public.members m
-        where m.id = member_id and m.sector = (select private.get_my_sector())
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
       )
     )
     or (
-      (select private.get_my_role()) = 'membro'
+      (select private.get_my_role()) in ('membro', 'membro_plus')
       and member_id = (select private.get_my_member_id())
       and status = 'pendente'
     )

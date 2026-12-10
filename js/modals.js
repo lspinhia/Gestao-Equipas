@@ -80,7 +80,7 @@
       return '<option value="' + k + '"' + (k === periodVal ? ' selected' : '') + '>' + App.escapeHtml(p.label) + '</option>';
     }).join('');
 
-    var disableMemberSelect = !canEdit || (isNew && user.role === 'membro') || !isNew;
+    var disableMemberSelect = !canEdit || (isNew && App.isMemberRole(user.role)) || !isNew;
     var dis = canEdit ? '' : ' disabled';
 
     var bodyHtml = (
@@ -114,7 +114,7 @@
 
     var rightBtns = ['<button type="button" class="btn btn-secondary" id="abs-cancel">Fechar</button>'];
     if (canEdit) {
-      var saveLabel = isNew && user.role === 'membro' ? 'Submeter Pedido' : 'Guardar';
+      var saveLabel = isNew && App.isMemberRole(user.role) ? 'Submeter Pedido' : 'Guardar';
       rightBtns.push('<button type="button" class="btn btn-primary" id="abs-save">' + saveLabel + '</button>');
     }
 
@@ -291,7 +291,7 @@
       '  <div class="form-field"><label for="mem-sector">Sector</label><select id="mem-sector" class="input-select">' + sectorOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-category">Categoria</label><select id="mem-category" class="input-select">' + catOpts + '</select></div>' +
       '  <div class="form-field full"><label for="mem-specialty">Especialidade (Ordem dos Médicos)</label><select id="mem-specialty" class="input-select">' + specOpts + '</select></div>' +
-      '  <div class="form-field"><label for="mem-role"><span class="tip-label" data-tooltip="Define o âmbito de permissões: Coordenador (total), Gestor de Sector (aprova no sector), Membro (submete pedidos) ou Consulta (leitura).">Perfil de Acesso</span></label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="mem-role"><span class="tip-label" data-tooltip="Define o âmbito de permissões: Coordenador (total e único com acesso a coordenadores), Gestor de Sector (aprova no sector), Membro Plus (vê todo o seu sector), Membro Clássico (vê apenas os próprios dados + agregados) ou Consulta (leitura).">Perfil de Acesso</span></label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-quota"><span class="tip-label" data-tooltip="Número máximo anual de dias úteis de férias atribuídos ao elemento (predefinição: 22).">Plafond Anual Férias (dias)</span></label><input type="number" id="mem-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
       '  <div class="form-field"><label for="mem-stay-start"><span class="tip-label" data-tooltip="Para colocações temporárias (ex.: internos em estágio). Deixar vazio se elemento permanente.">Permanência — Data Início</span></label><input type="date" id="mem-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
       '  <div class="form-field"><label for="mem-stay-end"><span class="tip-label" data-tooltip="Último dia da colocação temporária na equipa. Deixar vazio se permanente.">Permanência — Data Fim</span></label><input type="date" id="mem-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +

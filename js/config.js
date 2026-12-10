@@ -145,7 +145,7 @@
         color: '#6d28d9',
         bg: '#ede9fe',
         badgeClass: 'badge-role-coordenador',
-        description: 'Controlo total: equipa, regras, feriados e aprovação de todas as ausências.'
+        description: 'Controlo total: equipa, regras, feriados e aprovação de todas as ausências (único perfil com acesso a dados de coordenadores).'
       },
       gestor_sector: {
         id: 'gestor_sector',
@@ -153,15 +153,23 @@
         color: '#0f766e',
         bg: '#ccfbf1',
         badgeClass: 'badge-role-gestor_sector',
-        description: 'Gere e aprova ausências dos membros do seu sector; vê toda a equipa.'
+        description: 'Gere e aprova ausências dos membros do seu sector; consulta a equipa (exceto coordenadores).'
+      },
+      membro_plus: {
+        id: 'membro_plus',
+        label: 'Membro Plus',
+        color: '#0369a1',
+        bg: '#e0f2fe',
+        badgeClass: 'badge-role-membro_plus',
+        description: 'Visualiza todos os elementos e calendários do seu sector (exceto coordenadores) e submete pedidos de ausência próprios.'
       },
       membro: {
         id: 'membro',
-        label: 'Membro',
+        label: 'Membro Clássico',
         color: '#1d4ed8',
         bg: '#dbeafe',
         badgeClass: 'badge-role-membro',
-        description: 'Consulta calendários e submete pedidos de ausência próprios para aprovação.'
+        description: 'Visualiza apenas os seus próprios dados individuais e os totais agregados da equipa; submete pedidos de ausência próprios.'
       },
       consulta: {
         id: 'consulta',
@@ -169,9 +177,13 @@
         color: '#b45309',
         bg: '#fef3c7',
         badgeClass: 'badge-role-consulta',
-        description: 'Acesso apenas de leitura a calendários, presenças e análises.'
+        description: 'Acesso apenas de leitura a calendários, presenças e análises (exceto coordenadores).'
       }
     }
+  };
+
+  App.isMemberRole = function (role) {
+    return role === 'membro' || role === 'membro_plus';
   };
 
   App.getSectorMeta = function (sectorId) {

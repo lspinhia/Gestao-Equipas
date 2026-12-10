@@ -275,7 +275,7 @@
 
     var approvalsLabel = document.getElementById('nav-approvals-label');
     if (approvalsLabel) {
-      approvalsLabel.textContent = user.role === 'membro' ? 'Os Meus Pedidos' : 'Aprovações';
+      approvalsLabel.textContent = App.isMemberRole(user.role) ? 'Os Meus Pedidos' : 'Aprovações';
     }
 
     // Pill do utilizador atual
@@ -293,7 +293,7 @@
     var btnNewLabel = document.getElementById('btn-new-absence-label');
     if (App.Store.Permissions.canCreateAbsence()) {
       btnNew.classList.remove('hidden');
-      btnNewLabel.textContent = user.role === 'membro' ? 'Pedir Ausência' : 'Nova Ausência';
+      btnNewLabel.textContent = App.isMemberRole(user.role) ? 'Pedir Ausência' : 'Nova Ausência';
     } else {
       btnNew.classList.add('hidden');
     }

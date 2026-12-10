@@ -620,7 +620,7 @@
       ['Sector', 'Sim', sectors.join(', '), 'Lista suspensa disponível na coluna'],
       ['Categoria', 'Sim', categories.join(', '), 'Também aceita siglas: Esp., IFE, IFG'],
       ['Especialidade', 'Não', 'Ex.: Medicina Interna', 'Predefinição: ' + App.CONFIG.DEFAULT_SPECIALTY],
-      ['Perfil', 'Não', roles.join(', '), 'Predefinição: Membro'],
+      ['Perfil', 'Não', roles.join(', '), 'Predefinição: Membro Clássico'],
       ['Permanência Início', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
       ['Permanência Fim', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
       ['Plafond Férias', 'Não', 'Número (ex.: 22 ou 22,5)', 'Predefinição: 22'],
@@ -720,7 +720,12 @@
       categoryLookup[normalizeTextKey(c.short)] = c.id;
     });
 
-    var roleLookup = {};
+    var roleLookup = {
+      membro: 'membro',
+      'membro classico': 'membro',
+      'membro plus': 'membro_plus',
+      membro_plus: 'membro_plus'
+    };
     Object.keys(App.CONFIG.ROLES).forEach(function (k) {
       roleLookup[normalizeTextKey(k)] = k;
       roleLookup[normalizeTextKey(App.CONFIG.ROLES[k].label)] = k;

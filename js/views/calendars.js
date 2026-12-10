@@ -693,6 +693,9 @@
     });
 
     var banners = [];
+    if (App.Store.getCurrentUser().role === 'membro') {
+      banners.push('<div class="banner banner-info"><div><strong>Perfil Membro Clássico:</strong> os cartões de KPI e a matriz Sector × Categoria mostram os totais agregados da equipa; as listas nominais apresentam apenas o seu próprio registo.</div></div>');
+    }
     if (snap.holiday) {
       banners.push('<div class="banner banner-warning"><div><strong>Feriado em Portugal:</strong> ' + App.escapeHtml(snap.holiday.name) + ' (' + App.escapeHtml(snap.holiday.type) + ')</div></div>');
     } else if (snap.isWeekend) {

@@ -212,17 +212,21 @@
       sb.from('members').select('*').order('name'),
       sb.from('absences').select('*').order('start_date', { ascending: false }),
       sb.from('coverage_rules').select('*'),
-      sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
+      sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+      sb.rpc('get_anonymous_aggregates').then(function (r) { return r; }, function () { return { data: null }; })
     ]);
 
-    for (var i = 0; i < results.length; i++) {
+    for (var i = 0; i < 4; i++) {
       if (results[i].error) throw results[i].error;
     }
 
     var settingsRow = results[3].data;
+    var anonData = (results[4] && !results[4].error && results[4].data) ? results[4].data : { members: [], absences: [] };
     return {
       members: (results[0].data || []).map(mapMemberFromDb),
       absences: (results[1].data || []).map(mapAbsenceFromDb),
+      anonMembers: Array.isArray(anonData.members) ? anonData.members : [],
+      anonAbsences: Array.isArray(anonData.absences) ? anonData.absences : [],
       coverageRules: (results[2].data || []).map(mapRuleFromDb),
       settings: {
         customHolidays: (settingsRow && settingsRow.custom_holidays) || [],
