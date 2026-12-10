@@ -1,17 +1,19 @@
-# Multi-Computer Sync Guide (GitHub + Supabase)
+# Multi-Computer Sync Guide (GitHub + Antigravity + Supabase + Windows)
 
-This document explains how to keep both **source code** and **live app data** synchronized across computers for **Gestão de Pessoas**.
+This document explains how to keep **source code**, **Antigravity development**, **PWA web hosting**, **Windows executables**, and **live app data** synchronized across computers for **Gestão de Pessoas**.
 
 ## Overview
 
 - **Code Sync (Git + GitHub):** `https://github.com/lspinhia/Gestao-Equipas` (`main` branch)
-- **Live Data Sync (Supabase):** Project **Gestão Equipas** (`https://nkfketgqbpuzurbdwfqg.supabase.co`), already pre-configured in `js/config.js`.
+- **Live Web App / PWA (GitHub Pages):** `https://lspinhia.github.io/Gestao-Equipas/` (auto-deployed via `.github/workflows/pages.yml` on every push to `main`)
+- **Live Data Sync (Supabase Cloud):** Project **Gestão Equipas** (`https://nkfketgqbpuzurbdwfqg.supabase.co`), already pre-configured in `js/config.js`
+- **Windows Desktop Build:** Electron configuration in `desktop/` (produces NSIS installer `Gestao-de-Pessoas-Setup-1.0.0.exe` and `Gestao-de-Pessoas-Portable.exe` inside `desktop/dist/`)
 
 ---
 
-## 1. One-Time Setup on the Other Computer
+## 1. One-Time Setup on Another Computer
 
-1. **Install Git** (if not already installed).
+1. **Install Git** (and **Node.js** if you plan to rebuild Windows `.exe` packages on that PC).
 2. **Configure your Git identity and defaults** (uses your GitHub noreply email to match GitHub's email privacy protection and avoid `GH007` push rejections):
 
    ```powershell
@@ -21,9 +23,9 @@ This document explains how to keep both **source code** and **live app data** sy
    git config --global pull.rebase false
    ```
 
-3. **Replace the old non-Git folder with a GitHub clone:**
-   - Rename your existing project folder on that PC to `Planificação Recursos (backup)` (keep it temporarily in case you have uncopied local edits or browser backups).
-   - Open PowerShell in the parent folder and clone the repository:
+3. **Clone the repository:**
+   - If the other PC still has an old non-Git copy of the folder, rename it to `Planificação Recursos (backup)` first.
+   - Open PowerShell in the parent folder and run:
 
      ```powershell
      git clone https://github.com/lspinhia/Gestao-Equipas.git "Planificação Recursos"
@@ -33,7 +35,17 @@ This document explains how to keep both **source code** and **live app data** sy
 
 ---
 
-## 2. Everyday Code Sync Routine (Both Computers)
+## 2. Continuing in Antigravity on Another Computer
+
+1. Open the cloned `Planificação Recursos` folder as your workspace in **Antigravity**.
+2. *(Optional, recommended)* Install and connect the **Supabase** plugin in that Antigravity instance so the agent can inspect tables, run advisors, and apply database migrations directly on **Gestão Equipas**.
+3. Conversation history stays local to each computer, so in a new chat simply tell Antigravity:
+   - *"Run `git pull` to make sure the workspace is up to date, and let's continue working on..."*
+   - Antigravity will automatically read the current code, `README.md`, `SYNC_GUIDE.md`, and `supabase/schema.sql`.
+
+---
+
+## 3. Everyday Code Sync Routine (Both Computers)
 
 - **Before you start working:**
 
@@ -49,28 +61,60 @@ This document explains how to keep both **source code** and **live app data** sy
   git push
   ```
 
----
-
-## 3. Supabase Live Data Sync
-
-Code sync via GitHub does not automatically sync browser `localStorage` data. Supabase handles live database sync across machines:
-
-1. **First-time activation:**
-   - Open `index.html` (or the desktop app) and click **Entrar na Cloud**.
-   - Create your account (the first authenticated user is automatically promoted to **Coordenador**; confirm your email if Supabase sends a confirmation link).
-2. **Migrating existing local browser data (if applicable):**
-   - If you previously entered real data in your other PC's browser, open **Definições & Cloud → Exportar Backup JSON** on that PC to save a backup.
-   - Import the JSON backup in **Definições & Cloud** while signed in, then click **Enviar Dados Locais para Cloud**.
-3. **Connecting the second computer:**
-   - Open `index.html` (or the desktop app), click **Entrar na Cloud**, and sign in with the same account.
-   - Team members, absences, coverage rules, and settings will sync automatically in real time.
+Every `git push` to `main` automatically updates the hosted PWA at `https://lspinhia.github.io/Gestao-Equipas/` via GitHub Actions.
 
 ---
 
-## 4. Troubleshooting
+## 4. Rebuilding Windows Desktop Executables (`.exe`) on Another Computer
+
+Because `desktop/node_modules/`, `desktop/dist/`, and `desktop/app/` are excluded from Git by `.gitignore`, rebuild the `.exe` packages locally whenever you want updated installers on that PC (requires Node.js):
+
+1. Install desktop dependencies once per PC:
+
+   ```powershell
+   npm install --prefix desktop
+   ```
+
+2. Build the executables into `desktop/dist/`:
+   - **Both NSIS installer + Portable `.exe`:**
+
+     ```powershell
+     npm run build:win --prefix desktop
+     ```
+
+   - **NSIS installer only (`Gestao-de-Pessoas-Setup-1.0.0.exe`):**
+
+     ```powershell
+     npm run build:win:installer --prefix desktop
+     ```
+
+   - **Portable executable only (`Gestao-de-Pessoas-Portable.exe`):**
+
+     ```powershell
+     npm run build:win:portable --prefix desktop
+     ```
+
+---
+
+## 5. Supabase Cloud Live Data & Access Roles
+
+Code sync via GitHub never exposes team member data or personal absences — all real data lives in **Supabase** behind **Row-Level Security (RLS)** and **Auth**:
+
+1. **Signing in:** Open the app (Web/PWA or Windows `.exe`), click **Entrar na Cloud**, and sign in (or use **Criar Conta** with an email registered by the Coordenador in **Equipa**).
+2. **Bulk team setup / updates:** Download or fill `templates/modelo_equipa_gestao_pessoas.xlsx` and import it under **Equipa → Importar XLSX** (updates existing members matched by email or name without creating duplicates).
+3. **5 RLS-protected access roles:**
+   - **Coordenador:** Full control; the **only** role with access to Coordenadores' member records and absences.
+   - **Gestor de Sector:** Views non-coordinator team data; manages/approves non-coordinator absences in their own sector.
+   - **Membro Plus:** Views all non-coordinator members and absences in **their own sector**; submits/edits/cancels own pending requests.
+   - **Membro Clássico:** Views **only their own individual data** plus **anonymous aggregated team totals** (excluding coordinators, via `get_anonymous_aggregates()`); submits/edits/cancels own pending requests.
+   - **Consulta:** Read-only across non-coordinator data.
+
+---
+
+## 6. Troubleshooting
 
 - **`GH007: Your push would publish a private email address`:**
-  Make sure your commit author email is set to the GitHub noreply address:
+  Ensure your commit author email is set to the GitHub noreply address:
 
   ```powershell
   git config --global user.email "289028264+lspinhia@users.noreply.github.com"
