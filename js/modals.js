@@ -416,9 +416,13 @@
     }, initialFilters || {});
 
     var state = App.Store.getState();
-    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
-      return '<option value="' + App.escapeHtml(s.id) + '"' + (flt.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
-    }).join('');
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var effSec = visibleSectors.length === 1 ? visibleSectors[0].id : flt.sector;
+    var sectorOpts = visibleSectors.length === 1
+      ? '<option value="' + App.escapeHtml(visibleSectors[0].id) + '" selected>' + App.escapeHtml(visibleSectors[0].label) + '</option>'
+      : '<option value="ALL">Todos os Sectores</option>' + visibleSectors.map(function (s) {
+          return '<option value="' + App.escapeHtml(s.id) + '"' + (effSec === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+        }).join('');
     var catOpts = '<option value="ALL">Todas as Categorias</option>' + App.CONFIG.CATEGORIES.map(function (c) {
       return '<option value="' + App.escapeHtml(c.id) + '"' + (flt.category === c.id ? ' selected' : '') + '>' + App.escapeHtml(c.label) + '</option>';
     }).join('');
@@ -427,7 +431,9 @@
       return '<option value="' + k + '"' + (flt.role === k ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
     }).join('');
     var specsPresent = {};
-    state.members.forEach(function (m) { specsPresent[m.specialty || App.CONFIG.DEFAULT_SPECIALTY] = true; });
+    state.members.forEach(function (m) {
+      if (App.Store.Permissions.canViewMember(m)) specsPresent[m.specialty || App.CONFIG.DEFAULT_SPECIALTY] = true;
+    });
     App.CONFIG.MEDICAL_SPECIALTIES.forEach(function (sp) { specsPresent[sp] = true; });
     var specList = Object.keys(specsPresent).sort(function (a, b) { return a.localeCompare(b, 'pt'); });
     var specOpts = '<option value="ALL">Todas as Especialidades</option>' + specList.map(function (sp) {

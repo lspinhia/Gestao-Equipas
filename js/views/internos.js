@@ -35,6 +35,22 @@
     }
   };
 
+  function buildSectorOptions(selectedVal) {
+    var visible = App.Store.Permissions.getVisibleSectors();
+    if (visible.length === 1) {
+      return '<option value="' + App.escapeHtml(visible[0].id) + '" selected>' + App.escapeHtml(visible[0].label) + '</option>';
+    }
+    return '<option value="ALL">Todos os Sectores</option>' + visible.map(function (s) {
+      return '<option value="' + App.escapeHtml(s.id) + '"' + (selectedVal === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+    }).join('');
+  }
+
+  function getEffectiveSectorFilter(rawVal) {
+    var visible = App.Store.Permissions.getVisibleSectors();
+    if (visible.length === 1) return visible[0].id;
+    return rawVal || 'ALL';
+  }
+
   function getInternSortValue(m, key) {
     if (key === 'category') return m.category || '';
     if (key === 'sector') return m.sector || '';
@@ -114,10 +130,11 @@
 
   function getFilteredRotations() {
     var flt = ui.rotFilters;
+    var effSec = getEffectiveSectorFilter(flt.sector);
     return getVisibleRotations().filter(function (r) {
       var m = App.Store.getMemberById(r.memberId);
       if (!m) return false;
-      if (flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
+      if (effSec !== 'ALL' && m.sector !== effSec) return false;
       if (flt.memberId !== 'ALL' && r.memberId !== flt.memberId) return false;
       if (flt.rotationType !== 'ALL' && r.rotationType !== flt.rotationType) return false;
       if (flt.year !== 'ALL') {
@@ -133,10 +150,11 @@
 
   function getFilteredEvaluations() {
     var flt = ui.evalFilters;
+    var effSec = getEffectiveSectorFilter(flt.sector);
     return getVisibleEvaluations().filter(function (ev) {
       var m = App.Store.getMemberById(ev.memberId);
       if (!m) return false;
-      if (flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
+      if (effSec !== 'ALL' && m.sector !== effSec) return false;
       if (flt.memberId !== 'ALL' && ev.memberId !== flt.memberId) return false;
       if (flt.evaluationType !== 'ALL' && ev.evaluationType !== flt.evaluationType) return false;
       if (flt.residencyYear !== 'ALL' && (ev.residencyYear || '') !== flt.residencyYear) return false;
@@ -204,7 +222,8 @@
     var user = App.Store.getCurrentUser();
     var year = D.parseISO(D.todayISO()).getFullYear();
     var today = D.todayISO();
-    var interns = getFilteredInterns(ui.filters);
+    var effSector = getEffectiveSectorFilter(ui.filters.sector);
+    var interns = getFilteredInterns(Object.assign({}, ui.filters, { sector: effSector }));
     var allRotations = getVisibleRotations();
     var allEvaluations = getVisibleEvaluations();
 
@@ -220,9 +239,7 @@
     });
     var startYearList = Object.keys(startYearsMap).sort().reverse();
 
-    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
-      return '<option value="' + App.escapeHtml(s.id) + '"' + (ui.filters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
-    }).join('');
+    var sectorOpts = buildSectorOptions(effSector);
     var catOpts = '<option value="ALL">Todas (IFE + IFG)</option>' + App.CONFIG.INTERN_CATEGORIES.map(function (c) {
       return '<option value="' + App.escapeHtml(c) + '"' + (ui.filters.category === c ? ' selected' : '') + '>' + App.escapeHtml(c) + '</option>';
     }).join('');
@@ -343,9 +360,7 @@
     var rotations = getFilteredRotations();
     var customHolidays = App.Store.getState().settings.customHolidays || [];
 
-    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
-      return '<option value="' + App.escapeHtml(s.id) + '"' + (ui.rotFilters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
-    }).join('');
+    var sectorOpts = buildSectorOptions(getEffectiveSectorFilter(ui.rotFilters.sector));
     var internOpts = '<option value="ALL">Todos os Internos</option>' + interns.map(function (m) {
       return '<option value="' + App.escapeHtml(m.id) + '"' + (ui.rotFilters.memberId === m.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' (' + App.escapeHtml(m.sector) + ')</option>';
     }).join('');
@@ -408,10 +423,9 @@
     });
     var canCreateAny = interns.some(function (m) { return App.Store.Permissions.canManageEvaluation(m.id); });
     var evals = getFilteredEvaluations();
+    var effEvalSector = getEffectiveSectorFilter(ui.evalFilters.sector);
 
-    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
-      return '<option value="' + App.escapeHtml(s.id) + '"' + (ui.evalFilters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
-    }).join('');
+    var sectorOpts = buildSectorOptions(effEvalSector);
     var internOpts = '<option value="ALL">Todos os Internos</option>' + interns.map(function (m) {
       return '<option value="' + App.escapeHtml(m.id) + '"' + (ui.evalFilters.memberId === m.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' (' + App.escapeHtml(App.getCategoryMeta(m.category).short) + ')</option>';
     }).join('');
@@ -472,7 +486,7 @@
       );
     }
 
-    var groupEvalBySector = ui.evalFilters.sector === 'ALL' && evals.length > 0;
+    var groupEvalBySector = effEvalSector === 'ALL' && App.Store.Permissions.getVisibleSectors().length > 1 && evals.length > 0;
     var rows = '';
     var toggleAllEvalBtn = '';
     if (groupEvalBySector) {
@@ -542,24 +556,27 @@
     var yearStart = year + '-01-01';
     var yearEnd = year + '-12-31';
 
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
     var hasCoordIntern = App.Store.getInterns().some(function (m) {
       return m.active !== false && m.sector === 'Coordenação';
     });
     if (!hasCoordIntern && ui.ganttSector === 'Coordenação') {
       ui.ganttSector = 'ALL';
     }
-    var ganttSectors = App.CONFIG.SECTORS.filter(function (s) {
+    var ganttSectors = visibleSectors.filter(function (s) {
       return s.id !== 'Coordenação' || hasCoordIntern;
     });
-    var sectorButtons =
-      '<button type="button" class="segmented-btn' + (ui.ganttSector === 'ALL' ? ' active' : '') + '" data-gantt-sector="ALL">Todos</button>' +
-      ganttSectors.map(function (s) {
-        return '<button type="button" class="segmented-btn' + (ui.ganttSector === s.id ? ' active' : '') + '" data-gantt-sector="' + App.escapeHtml(s.id) + '">' + App.escapeHtml(s.label) + '</button>';
-      }).join('');
+    var effGanttSector = visibleSectors.length === 1 ? visibleSectors[0].id : ui.ganttSector;
+    var sectorButtons = visibleSectors.length > 1
+      ? '<button type="button" class="segmented-btn' + (effGanttSector === 'ALL' ? ' active' : '') + '" data-gantt-sector="ALL">Todos</button>' +
+        ganttSectors.map(function (s) {
+          return '<button type="button" class="segmented-btn' + (effGanttSector === s.id ? ' active' : '') + '" data-gantt-sector="' + App.escapeHtml(s.id) + '">' + App.escapeHtml(s.label) + '</button>';
+        }).join('')
+      : (visibleSectors[0] ? '<span class="badge" style="background:' + visibleSectors[0].bg + ';color:' + visibleSectors[0].color + ';">' + App.escapeHtml(visibleSectors[0].label) + '</span>' : '');
 
     var interns = App.Store.getInterns().filter(function (m) {
       if (m.active === false) return false;
-      if (ui.ganttSector !== 'ALL' && m.sector !== ui.ganttSector) return false;
+      if (effGanttSector !== 'ALL' && m.sector !== effGanttSector) return false;
       if (ui.filters.category !== 'ALL' && m.category !== ui.filters.category) return false;
       return App.Store.isMemberActiveInRange(m, yearStart, yearEnd);
     }).sort(function (a, b) {
@@ -609,7 +626,7 @@
       );
     }
 
-    var groupGanttBySector = ui.ganttSector === 'ALL' && interns.length > 0;
+    var groupGanttBySector = effGanttSector === 'ALL' && visibleSectors.length > 1 && interns.length > 0;
     var rowsHtml = '';
     var toggleAllGanttBtn = '';
     if (groupGanttBySector) {
@@ -665,7 +682,9 @@
       '  </div>' +
       '  <div class="filters-row no-print" style="margin-bottom:12px;">' +
       '    <span style="font-size:12px;font-weight:600;color:var(--text-muted);">Sector:</span>' +
-      '    <div class="segmented" role="group" aria-label="Filtrar Mapa Temporal por Sector">' + sectorButtons + '</div>' +
+      (visibleSectors.length > 1
+        ? '<div class="segmented" role="group" aria-label="Filtrar Mapa Temporal por Sector">' + sectorButtons + '</div>'
+        : sectorButtons) +
       toggleAllGanttBtn +
       '  </div>' +
       '  <div class="gantt-wrap"><table class="gantt-table"><thead><tr><th class="col-person">Interno</th>' + monthHeaders + '</tr></thead>' +

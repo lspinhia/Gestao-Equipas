@@ -50,14 +50,14 @@
         summary: 'Permissões diferenciadas por perfil para proteger dados individuais e de coordenação.',
         paragraphs: [
           'Cada membro da equipa tem um perfil de acesso associado que controla que ecrãs pode consultar e que ações pode executar (tanto na interface como ao nível da base de dados Supabase).',
-          'Regra de privacidade: apenas utilizadores com perfil Coordenador visualizam elementos do sector Coordenação ou membros com perfil Coordenador; para os restantes perfis, esses dados não são expostos individualmente.'
+          'Regra de privacidade: apenas utilizadores com perfil Coordenador visualizam todos os sectores e dados de coordenadores. Todos os restantes perfis visualizam exclusivamente informação (individual ou agregada) do seu próprio Sector.'
         ],
         bullets: [
           'Coordenador: acesso total a todos os sectores, gestão da equipa, feriados, regras de cobertura, internos e aprovação/rejeição de todas as ausências.',
-          'Gestor de Sector: aprova/gere ausências, estágios e avaliações dos elementos do seu sector (exceto coordenadores); os seus próprios pedidos de ausência são decididos pelo Coordenador.',
+          'Gestor de Sector: consulta apenas o seu sector (exceto coordenadores) e aprova/gere ausências, estágios e avaliações desse sector; os seus próprios pedidos de ausência são decididos pelo Coordenador.',
           'Membro Plus: consulta todos os membros e calendários do seu sector (exceto coordenadores) e submete/edita os seus pedidos enquanto Pendentes.',
-          'Membro Clássico: consulta apenas os seus registos individuais e os totais agregados da equipa; submete pedidos próprios (perfil atribuído por defeito a novos Internos).',
-          'Consulta: acesso apenas de leitura a calendários, presenças, internos e análises (exceto dados de coordenadores).'
+          'Membro Clássico: consulta apenas os seus registos individuais e os totais agregados do seu sector; submete pedidos próprios (perfil atribuído por defeito a novos Internos).',
+          'Consulta: acesso apenas de leitura a calendários, presenças, internos e análises do seu sector (exceto coordenadores).'
         ]
       },
       {

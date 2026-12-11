@@ -42,6 +42,12 @@
     return { start: ui.customStart, end: ui.customEnd };
   }
 
+  function getEffectiveSectorFilter() {
+    var visible = App.Store.Permissions.getVisibleSectors();
+    if (visible.length === 1) return visible[0].id;
+    return ui.filters.sector || 'ALL';
+  }
+
   function renderToolbar(range) {
     var yearOpts = '';
     for (var y = now.getFullYear() - 2; y <= now.getFullYear() + 2; y++) {
@@ -63,9 +69,13 @@
       extraPeriod = '<input type="date" class="input" id="an-cstart" value="' + App.escapeHtml(ui.customStart) + '"> <span>a</span> <input type="date" class="input" id="an-cend" value="' + App.escapeHtml(ui.customEnd) + '">';
     }
 
-    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
-      return '<option value="' + App.escapeHtml(s.id) + '"' + (ui.filters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
-    }).join('');
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var effSec = getEffectiveSectorFilter();
+    var sectorOpts = visibleSectors.length === 1
+      ? '<option value="' + App.escapeHtml(visibleSectors[0].id) + '" selected>' + App.escapeHtml(visibleSectors[0].label) + '</option>'
+      : '<option value="ALL">Todos os Sectores</option>' + visibleSectors.map(function (s) {
+          return '<option value="' + App.escapeHtml(s.id) + '"' + (effSec === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+        }).join('');
     var catOpts = '<option value="ALL">Todas as Categorias</option>' + App.CONFIG.CATEGORIES.map(function (c) {
       return '<option value="' + App.escapeHtml(c.id) + '"' + (ui.filters.category === c.id ? ' selected' : '') + '>' + App.escapeHtml(c.label) + '</option>';
     }).join('');
@@ -276,7 +286,7 @@
     var data = App.Store.computeAnalytics(range.start, range.end, {
       includePending: ui.filters.includePending,
       filters: {
-        sector: ui.filters.sector,
+        sector: getEffectiveSectorFilter(),
         category: ui.filters.category,
         reason: ui.filters.reason
       }
@@ -335,7 +345,7 @@
         var range = getDateRange();
         var data = App.Store.computeAnalytics(range.start, range.end, {
           includePending: ui.filters.includePending,
-          filters: { sector: ui.filters.sector, category: ui.filters.category, reason: ui.filters.reason }
+          filters: { sector: getEffectiveSectorFilter(), category: ui.filters.category, reason: ui.filters.reason }
         });
         var reasonHeaders = App.CONFIG.ABSENCE_REASONS.map(function (r) { return r.label; });
         var headers, rows, filename;
@@ -371,11 +381,12 @@
       xlsxBtn.addEventListener('click', async function () {
         try {
           var range = getDateRange();
+          var effXlsxSec = getEffectiveSectorFilter();
           var data = App.Store.computeAnalytics(range.start, range.end, {
             includePending: ui.filters.includePending,
-            filters: { sector: ui.filters.sector, category: ui.filters.category, reason: ui.filters.reason }
+            filters: { sector: effXlsxSec, category: ui.filters.category, reason: ui.filters.reason }
           });
-          var fTxt = 'Sector: ' + (ui.filters.sector === 'ALL' ? 'Todos' : ui.filters.sector) + ' | Categoria: ' + (ui.filters.category === 'ALL' ? 'Todas' : ui.filters.category);
+          var fTxt = 'Sector: ' + (effXlsxSec === 'ALL' ? 'Todos' : effXlsxSec) + ' | Categoria: ' + (ui.filters.category === 'ALL' ? 'Todas' : ui.filters.category);
           await App.XlsxExport.exportAnalyticsXLSX(data, fTxt);
           App.UI.toast('Análise exportada para XLSX.', 'success');
         } catch (err) {
@@ -389,11 +400,12 @@
       pdfBtn.addEventListener('click', function () {
         try {
           var range = getDateRange();
+          var effPdfSec = getEffectiveSectorFilter();
           var data = App.Store.computeAnalytics(range.start, range.end, {
             includePending: ui.filters.includePending,
-            filters: { sector: ui.filters.sector, category: ui.filters.category, reason: ui.filters.reason }
+            filters: { sector: effPdfSec, category: ui.filters.category, reason: ui.filters.reason }
           });
-          var fTxt = 'Sector: ' + (ui.filters.sector === 'ALL' ? 'Todos' : ui.filters.sector) + ' | Categoria: ' + (ui.filters.category === 'ALL' ? 'Todas' : ui.filters.category) + ' | ' + (ui.filters.includePending ? 'Inclui pendentes' : 'Apenas aprovadas');
+          var fTxt = 'Sector: ' + (effPdfSec === 'ALL' ? 'Todos' : effPdfSec) + ' | Categoria: ' + (ui.filters.category === 'ALL' ? 'Todas' : ui.filters.category) + ' | ' + (ui.filters.includePending ? 'Inclui pendentes' : 'Apenas aprovadas');
           App.PdfExport.exportAnalyticsPDF(data, fTxt);
           App.UI.toast('PDF de análises gerado com sucesso.', 'success');
         } catch (err) {

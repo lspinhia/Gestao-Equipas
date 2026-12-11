@@ -138,16 +138,27 @@
     return y + 3.5;
   }
 
+  function getVisibleSectors() {
+    if (App.Store && App.Store.Permissions && App.Store.Permissions.getVisibleSectors) {
+      return App.Store.Permissions.getVisibleSectors();
+    }
+    return App.CONFIG.SECTORS;
+  }
+
   function formatFiltersSummary(options) {
     options = options || {};
     var filters = options.filters || {};
+    var visibleSectors = getVisibleSectors();
     var parts = [];
     if (Array.isArray(filters.sectors)) {
-      if (filters.sectors.length === App.CONFIG.SECTORS.length) parts.push('Sectores: Todos');
+      if (visibleSectors.length === 1) parts.push('Sector: ' + visibleSectors[0].label);
+      else if (filters.sectors.length === visibleSectors.length) parts.push('Sectores: Todos');
       else if (filters.sectors.length === 0) parts.push('Sectores: Nenhum');
       else parts.push('Sectores: ' + filters.sectors.join(', '));
     } else if (filters.sector && filters.sector !== 'ALL') {
       parts.push('Sector: ' + filters.sector);
+    } else if (visibleSectors.length === 1) {
+      parts.push('Sector: ' + visibleSectors[0].label);
     } else {
       parts.push('Sectores: Todos');
     }
@@ -649,7 +660,7 @@
 
     var groups = groupBy === 'category'
       ? App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; })
-      : App.CONFIG.SECTORS.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; });
+      : getVisibleSectors().map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; });
 
     var body = [];
     var rowMeta = [];
@@ -872,7 +883,7 @@
     y = doc.lastAutoTable.finalY + 7;
     y = drawSectionHeading(doc, y, 'Matriz Sector x Categoria (Presentes FTE / Efetivo)');
     var secHead = ['Sector'].concat(App.CONFIG.CATEGORIES.map(function (c) { return c.short; })).concat(['Total Sector']);
-    var secBody = App.CONFIG.SECTORS.map(function (s) {
+    var secBody = getVisibleSectors().map(function (s) {
       var r = snap.sectorMatrix[s.id];
       return [safePdfText(s.label)].concat(App.CONFIG.CATEGORIES.map(function (c) {
         var cell = r.byCategory[c.id];
@@ -1016,7 +1027,7 @@
     var y = 29;
 
     // Resumo rápido por Sector e Categoria
-    var secSummary = App.CONFIG.SECTORS.map(function (s) {
+    var secSummary = getVisibleSectors().map(function (s) {
       var cnt = members.filter(function (m) { return m.sector === s.id; }).length;
       return s.label + ': ' + cnt;
     }).join('  |  ');

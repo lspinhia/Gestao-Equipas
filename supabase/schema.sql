@@ -235,6 +235,7 @@ as $$
 declare
   v_role text := private.get_my_role();
   v_my_id text := private.get_my_member_id();
+  v_my_sector text := private.get_my_sector();
   v_members jsonb;
   v_absences jsonb;
 begin
@@ -254,6 +255,7 @@ begin
     from public.members m
     where m.active = true
       and m.role <> 'coordenador'
+      and m.sector = v_my_sector
       and m.id <> coalesce(v_my_id, '')
   ),
   anon_abs as (
@@ -329,9 +331,9 @@ alter table public.intern_rotations enable row level security;
 alter table public.intern_evaluations enable row level security;
 
 -- Políticas MEMBERS
--- Apenas Coordenadores têm acesso aos dados dos coordenadores.
--- Membro Plus visualiza apenas elementos não-coordenadores do seu sector.
--- Membro Clássico visualiza apenas o seu próprio registo individual (agregados via RPC anónima).
+-- Apenas Coordenadores têm acesso a todos os sectores e aos dados dos coordenadores.
+-- Todos os restantes perfis apenas visualizam elementos não-coordenadores do seu próprio sector.
+-- Membro Clássico visualiza apenas o seu próprio registo individual (agregados anónimos do seu sector via RPC).
 drop policy if exists members_select on public.members;
 drop policy if exists members_all_coord on public.members;
 drop policy if exists members_insert_coord on public.members;
@@ -344,12 +346,9 @@ create policy members_select on public.members
     (select private.get_my_role()) = 'coordenador'
     or (
       role <> 'coordenador'
+      and sector = (select private.get_my_sector())
       and (
-        (select private.get_my_role()) in ('gestor_sector', 'consulta')
-        or (
-          (select private.get_my_role()) = 'membro_plus'
-          and sector = (select private.get_my_sector())
-        )
+        (select private.get_my_role()) in ('gestor_sector', 'consulta', 'membro_plus')
         or (
           (select private.get_my_role()) = 'membro'
           and id = (select private.get_my_member_id())
@@ -385,12 +384,9 @@ create policy absences_select on public.absences
       select 1 from public.members m
       where m.id = member_id
         and m.role <> 'coordenador'
+        and m.sector = (select private.get_my_sector())
         and (
-          (select private.get_my_role()) in ('gestor_sector', 'consulta')
-          or (
-            (select private.get_my_role()) = 'membro_plus'
-            and m.sector = (select private.get_my_sector())
-          )
+          (select private.get_my_role()) in ('gestor_sector', 'consulta', 'membro_plus')
           or (
             (select private.get_my_role()) = 'membro'
             and m.id = (select private.get_my_member_id())
@@ -485,7 +481,13 @@ drop policy if exists rules_delete_coord on public.coverage_rules;
 
 create policy rules_select on public.coverage_rules
   for select to authenticated
-  using ((select private.get_my_role()) is not null);
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) is not null
+      and sector = (select private.get_my_sector())
+    )
+  );
 
 create policy rules_insert_coord on public.coverage_rules
   for insert to authenticated
@@ -538,12 +540,9 @@ create policy intern_rotations_select on public.intern_rotations
       select 1 from public.members m
       where m.id = member_id
         and m.role <> 'coordenador'
+        and m.sector = (select private.get_my_sector())
         and (
-          (select private.get_my_role()) in ('gestor_sector', 'consulta')
-          or (
-            (select private.get_my_role()) = 'membro_plus'
-            and m.sector = (select private.get_my_sector())
-          )
+          (select private.get_my_role()) in ('gestor_sector', 'consulta', 'membro_plus')
           or (
             (select private.get_my_role()) = 'membro'
             and m.id = (select private.get_my_member_id())
@@ -623,12 +622,9 @@ create policy intern_evaluations_select on public.intern_evaluations
       select 1 from public.members m
       where m.id = member_id
         and m.role <> 'coordenador'
+        and m.sector = (select private.get_my_sector())
         and (
-          (select private.get_my_role()) in ('gestor_sector', 'consulta')
-          or (
-            (select private.get_my_role()) = 'membro_plus'
-            and m.sector = (select private.get_my_sector())
-          )
+          (select private.get_my_role()) in ('gestor_sector', 'consulta', 'membro_plus')
           or (
             (select private.get_my_role()) = 'membro'
             and m.id = (select private.get_my_member_id())

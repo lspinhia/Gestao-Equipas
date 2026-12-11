@@ -202,7 +202,7 @@
         color: '#0f766e',
         bg: '#ccfbf1',
         badgeClass: 'badge-role-gestor_sector',
-        description: 'Gere e aprova ausências dos membros do seu sector; consulta a equipa (exceto coordenadores).'
+        description: 'Gere e aprova ausências, estágios e avaliações dos membros do seu sector; consulta apenas o seu sector (exceto coordenadores).'
       },
       membro_plus: {
         id: 'membro_plus',
@@ -218,7 +218,7 @@
         color: '#1d4ed8',
         bg: '#dbeafe',
         badgeClass: 'badge-role-membro',
-        description: 'Visualiza apenas os seus próprios dados individuais e os totais agregados da equipa; submete pedidos de ausência próprios.'
+        description: 'Visualiza apenas os seus próprios dados individuais e os totais agregados do seu sector; submete pedidos de ausência próprios.'
       },
       consulta: {
         id: 'consulta',
@@ -226,7 +226,7 @@
         color: '#b45309',
         bg: '#fef3c7',
         badgeClass: 'badge-role-consulta',
-        description: 'Acesso apenas de leitura a calendários, presenças e análises (exceto coordenadores).'
+        description: 'Acesso apenas de leitura a calendários, presenças e análises do seu sector (exceto coordenadores).'
       }
     }
   };

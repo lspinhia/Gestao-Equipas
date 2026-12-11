@@ -26,9 +26,22 @@
     listSortDir: 'asc'
   };
 
+  function getVisibleSectorIds() {
+    if (App.Store && App.Store.Permissions && App.Store.Permissions.getVisibleSectors) {
+      return App.Store.Permissions.getVisibleSectors().map(function (s) { return s.id; });
+    }
+    return ALL_SECTOR_IDS.slice();
+  }
+
+  function getNormalizedSectorsFilter() {
+    var visibleIds = getVisibleSectorIds();
+    if (visibleIds.length === 1) return visibleIds.slice();
+    return ui.filters.sectors.filter(function (id) { return visibleIds.indexOf(id) >= 0; });
+  }
+
   function getActiveFilterObj() {
     return {
-      sectors: ui.filters.sectors,
+      sectors: getNormalizedSectorsFilter(),
       category: ui.filters.category,
       memberId: ui.filters.memberId
     };
@@ -67,23 +80,31 @@
 
   function renderToolbar() {
     var members = App.Store.getActiveMembers();
-    var allSectorsChecked = ui.filters.sectors.length === ALL_SECTOR_IDS.length;
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var activeSectors = getNormalizedSectorsFilter();
 
-    var sectorChecksHtml = (
-      '<div class="sector-checks" role="group" aria-label="Sectores">' +
-      '  <label class="sector-check-pill' + (allSectorsChecked ? ' checked' : '') + '">' +
-      '    <input type="checkbox" id="flt-sec-all"' + (allSectorsChecked ? ' checked' : '') + '> Todos' +
-      '  </label>' +
-      App.CONFIG.SECTORS.map(function (s) {
-        var checked = ui.filters.sectors.indexOf(s.id) >= 0;
-        return (
-          '<label class="sector-check-pill' + (checked ? ' checked' : '') + '">' +
-          '  <input type="checkbox" class="flt-sec-box" value="' + App.escapeHtml(s.id) + '"' + (checked ? ' checked' : '') + '> ' + App.escapeHtml(s.label) +
-          '</label>'
-        );
-      }).join('') +
-      '</div>'
-    );
+    var sectorChecksHtml = '';
+    if (visibleSectors.length > 1) {
+      var allSectorsChecked = activeSectors.length === visibleSectors.length;
+      sectorChecksHtml = (
+        '<div class="sector-checks" role="group" aria-label="Sectores">' +
+        '  <label class="sector-check-pill' + (allSectorsChecked ? ' checked' : '') + '">' +
+        '    <input type="checkbox" id="flt-sec-all"' + (allSectorsChecked ? ' checked' : '') + '> Todos' +
+        '  </label>' +
+        visibleSectors.map(function (s) {
+          var checked = activeSectors.indexOf(s.id) >= 0;
+          return (
+            '<label class="sector-check-pill' + (checked ? ' checked' : '') + '">' +
+            '  <input type="checkbox" class="flt-sec-box" value="' + App.escapeHtml(s.id) + '"' + (checked ? ' checked' : '') + '> ' + App.escapeHtml(s.label) +
+            '</label>'
+          );
+        }).join('') +
+        '</div>'
+      );
+    } else if (visibleSectors.length === 1) {
+      var ownSec = visibleSectors[0];
+      sectorChecksHtml = '<span class="badge" style="background:' + ownSec.bg + ';color:' + ownSec.color + ';">Sector ' + App.escapeHtml(ownSec.label) + '</span>';
+    }
 
     var catOpts = '<option value="ALL">Todas as Categorias</option>' + App.CONFIG.CATEGORIES.map(function (c) {
       return '<option value="' + App.escapeHtml(c.id) + '"' + (ui.filters.category === c.id ? ' selected' : '') + '>' + App.escapeHtml(c.label) + '</option>';
@@ -385,7 +406,7 @@
     });
 
     var mpGroups = ui.monthlyGroupBy === 'sector'
-      ? App.CONFIG.SECTORS.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
+      ? App.Store.Permissions.getVisibleSectors().map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
       : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; });
 
     var mpRows = [];
@@ -604,7 +625,7 @@
     }).join('');
 
     var groups = ui.weeklyGroupBy === 'sector'
-      ? App.CONFIG.SECTORS.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
+      ? App.Store.Permissions.getVisibleSectors().map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
       : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; });
 
     var bodyRows = [];
@@ -786,7 +807,7 @@
 
     // Matriz Sector x Categoria
     var matrixHeaders = App.CONFIG.CATEGORIES.map(function (c) { return '<th class="num">' + App.escapeHtml(c.short) + '</th>'; }).join('');
-    var matrixRows = App.CONFIG.SECTORS.map(function (s) {
+    var matrixRows = App.Store.Permissions.getVisibleSectors().map(function (s) {
       var row = snap.sectorMatrix[s.id];
       var cols = App.CONFIG.CATEGORIES.map(function (c) {
         var cell = row.byCategory[c.id];
@@ -967,7 +988,7 @@
     var secAll = container.querySelector('#flt-sec-all');
     if (secAll) {
       secAll.addEventListener('change', function () {
-        ui.filters.sectors = secAll.checked ? ALL_SECTOR_IDS.slice() : [];
+        ui.filters.sectors = secAll.checked ? getVisibleSectorIds() : [];
         rerender();
       });
     }
@@ -993,7 +1014,7 @@
     if (fltReason) fltReason.addEventListener('change', function () { ui.filters.reason = fltReason.value; rerender(); });
     if (fltPending) fltPending.addEventListener('change', function () { ui.filters.includePending = fltPending.checked; rerender(); });
     if (fltReset) fltReset.addEventListener('click', function () {
-      ui.filters = { sectors: ALL_SECTOR_IDS.slice(), category: 'ALL', memberId: 'ALL', reason: 'ALL', includePending: true };
+      ui.filters = { sectors: getVisibleSectorIds(), category: 'ALL', memberId: 'ALL', reason: 'ALL', includePending: true };
       rerender();
     });
 
@@ -1205,7 +1226,9 @@
     if (listXlsxBtn) {
       listXlsxBtn.addEventListener('click', async function () {
         try {
-          var summary = 'Sectores: ' + (ui.filters.sectors.length === ALL_SECTOR_IDS.length ? 'Todos' : ui.filters.sectors.join(', '));
+          var activeSec = getNormalizedSectorsFilter();
+          var visibleIds = getVisibleSectorIds();
+          var summary = 'Sectores: ' + (visibleIds.length === 1 ? visibleIds[0] : (activeSec.length === visibleIds.length ? 'Todos' : activeSec.join(', ')));
           await App.XlsxExport.exportListXLSX(getFilteredListRecords(), summary);
           App.UI.toast('Ficheiro XLSX exportado.', 'success');
         } catch (err) {
@@ -1247,7 +1270,9 @@
       sumXlsxBtn.addEventListener('click', async function () {
         try {
           var sData = getMonthlySummaryData();
-          var summary = 'Sectores: ' + (ui.filters.sectors.length === ALL_SECTOR_IDS.length ? 'Todos' : ui.filters.sectors.join(', '));
+          var activeSecSum = getNormalizedSectorsFilter();
+          var visibleIdsSum = getVisibleSectorIds();
+          var summary = 'Sectores: ' + (visibleIdsSum.length === 1 ? visibleIdsSum[0] : (activeSecSum.length === visibleIdsSum.length ? 'Todos' : activeSecSum.join(', ')));
           await App.XlsxExport.exportMonthlySummaryXLSX(sData, summary);
           App.UI.toast('Matriz mensal exportada para XLSX.', 'success');
         } catch (err) {

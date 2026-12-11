@@ -17,9 +17,11 @@
 
   function getFilteredTeamMembers(flt) {
     flt = flt || teamFilters;
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var effSec = visibleSectors.length === 1 ? visibleSectors[0].id : (flt.sector || 'ALL');
     return App.Store.getState().members.filter(function (m) {
       if (!App.Store.Permissions.canViewMember(m)) return false;
-      if (flt.sector && flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
+      if (effSec && effSec !== 'ALL' && m.sector !== effSec) return false;
       if (flt.category && flt.category !== 'ALL' && m.category !== flt.category) return false;
       if (flt.role && flt.role !== 'ALL' && m.role !== flt.role) return false;
       var spec = m.specialty || App.CONFIG.DEFAULT_SPECIALTY;
@@ -32,8 +34,10 @@
 
   function formatTeamFiltersSummary(flt) {
     flt = flt || teamFilters;
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var effSec = visibleSectors.length === 1 ? visibleSectors[0].id : (flt.sector || 'ALL');
     var parts = [
-      'Sector: ' + (flt.sector === 'ALL' ? 'Todos' : flt.sector),
+      'Sector: ' + (effSec === 'ALL' ? 'Todos' : effSec),
       'Categoria: ' + (flt.category === 'ALL' ? 'Todas' : flt.category),
       'Função: ' + (flt.role === 'ALL' ? 'Todas' : ((App.CONFIG.ROLES[flt.role] && App.CONFIG.ROLES[flt.role].label) || flt.role)),
       'Especialidade: ' + (flt.specialty === 'ALL' ? 'Todas' : flt.specialty),
@@ -143,8 +147,8 @@
     var recentDecided = state.absences.filter(function (a) {
       if (a.status === 'pendente') return false;
       var m = App.Store.getMemberById(a.memberId);
-      if (!m) return false;
-      if (user.role === 'gestor_sector' && m.sector !== user.sector) return false;
+      if (!m || !App.Store.Permissions.canViewAbsence(a)) return false;
+      if (user.role === 'gestor_sector' && m.role === 'coordenador') return false;
       return true;
     }).slice(0, 12).map(function (a) {
       var m = App.Store.getMemberById(a.memberId);
@@ -183,18 +187,23 @@
 
     var scopeBanner = '';
     if (user.role === 'membro') {
-      scopeBanner = '<div class="banner banner-info"><div><strong>Perfil Membro Clássico:</strong> visualiza apenas os seus próprios dados individuais e os totais agregados da equipa (sem identificação nominal de colegas).</div></div>';
+      scopeBanner = '<div class="banner banner-info"><div><strong>Perfil Membro Clássico:</strong> visualiza apenas os seus próprios dados individuais e os totais agregados do seu sector (<strong>' + App.escapeHtml(user.sector) + '</strong>).</div></div>';
     } else if (user.role === 'membro_plus') {
       scopeBanner = '<div class="banner banner-info"><div><strong>Perfil Membro Plus:</strong> visualiza todos os elementos do seu sector (<strong>' + App.escapeHtml(user.sector) + '</strong>), excluindo coordenadores.</div></div>';
+    } else if (user.role === 'gestor_sector') {
+      scopeBanner = '<div class="banner banner-info"><div><strong>Perfil Gestor de Sector:</strong> visualiza e gere os elementos do seu sector (<strong>' + App.escapeHtml(user.sector) + '</strong>), excluindo coordenadores.</div></div>';
+    } else if (user.role === 'consulta') {
+      scopeBanner = '<div class="banner banner-info"><div><strong>Perfil Consulta:</strong> acesso apenas de leitura ao seu sector (<strong>' + App.escapeHtml(user.sector) + '</strong>), excluindo coordenadores.</div></div>';
     }
 
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
     var aggregateCardHtml = '';
     if (user.role === 'membro') {
       var aggPool = App.Store.getAggregateActiveMembers();
       var aggHeaders = App.CONFIG.CATEGORIES.map(function (c) {
         return '<th class="num">' + App.escapeHtml(c.short) + '</th>';
       }).join('');
-      var aggRows = App.CONFIG.SECTORS.map(function (s) {
+      var aggRows = visibleSectors.map(function (s) {
         var secPool = aggPool.filter(function (pm) { return pm.sector === s.id; });
         var cols = App.CONFIG.CATEGORIES.map(function (c) {
           var cnt = secPool.filter(function (pm) { return pm.category === c.id; }).length;
@@ -204,15 +213,18 @@
       }).join('');
       aggregateCardHtml = (
         '  <div class="card">' +
-        '    <div class="card-header"><h3 class="card-title">Resumo Agregado da Equipa (Sector × Categoria)</h3><span class="badge badge-sector">' + aggPool.length + ' elemento(s) ativo(s)</span></div>' +
+        '    <div class="card-header"><h3 class="card-title">Resumo Agregado do Sector (Sector × Categoria)</h3><span class="badge badge-sector">' + aggPool.length + ' elemento(s) ativo(s)</span></div>' +
         '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Sector</th>' + aggHeaders + '<th class="num">Total</th></tr></thead><tbody>' + aggRows + '</tbody></table></div>' +
         '  </div>'
       );
     }
 
-    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
-      return '<option value="' + App.escapeHtml(s.id) + '"' + (teamFilters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
-    }).join('');
+    var effTeamSec = visibleSectors.length === 1 ? visibleSectors[0].id : teamFilters.sector;
+    var sectorOpts = visibleSectors.length === 1
+      ? '<option value="' + App.escapeHtml(visibleSectors[0].id) + '" selected>' + App.escapeHtml(visibleSectors[0].label) + '</option>'
+      : '<option value="ALL">Todos os Sectores</option>' + visibleSectors.map(function (s) {
+          return '<option value="' + App.escapeHtml(s.id) + '"' + (effTeamSec === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+        }).join('');
 
     var catOpts = '<option value="ALL">Todas as Categorias</option>' + App.CONFIG.CATEGORIES.map(function (c) {
       return '<option value="' + App.escapeHtml(c.id) + '"' + (teamFilters.category === c.id ? ' selected' : '') + '>' + App.escapeHtml(c.label) + '</option>';
@@ -224,7 +236,9 @@
     }).join('');
 
     var specsPresent = {};
-    state.members.forEach(function (m) { specsPresent[m.specialty || App.CONFIG.DEFAULT_SPECIALTY] = true; });
+    state.members.forEach(function (m) {
+      if (App.Store.Permissions.canViewMember(m)) specsPresent[m.specialty || App.CONFIG.DEFAULT_SPECIALTY] = true;
+    });
     App.CONFIG.MEDICAL_SPECIALTIES.forEach(function (sp) { specsPresent[sp] = true; });
     var specList = Object.keys(specsPresent).sort(function (a, b) { return a.localeCompare(b, 'pt'); });
     var specOpts = '<option value="ALL">Todas as Especialidades</option>' + specList.map(function (sp) {
@@ -316,7 +330,7 @@
       return '<th class="num"><span class="tip-label" data-tooltip="' + App.escapeHtml(tip) + '">' + App.escapeHtml(lbl) + '</span></th>';
     }).join('');
 
-    var ruleRows = App.CONFIG.SECTORS.map(function (s) {
+    var ruleRows = App.Store.Permissions.getVisibleSectors().map(function (s) {
       var cells = ruleColumns.map(function (c) {
         var found = state.coverageRules.find(function (r) { return r.sector === s.id && r.category === c; });
         var val = found ? found.minPresent : 0;
