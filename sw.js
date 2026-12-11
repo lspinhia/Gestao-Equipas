@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'gestao-pessoas-v6';
+var CACHE_NAME = 'gestao-pessoas-v7';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ var PRECACHE_URLS = [
   './js/xlsx-export.js',
   './js/views/calendars.js',
   './js/views/analytics.js',
+  './js/views/internos.js',
   './js/views/management.js',
   './js/modals.js',
   './js/app.js',
@@ -24,7 +25,8 @@ var PRECACHE_URLS = [
   './vendor/exceljs.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icons/icon-maskable-512.png',
+  './icons/area-cool-icon.webp'
 ];
 
 self.addEventListener('install', function (event) {

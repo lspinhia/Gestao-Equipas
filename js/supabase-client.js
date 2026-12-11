@@ -85,6 +85,10 @@
       vacationQuota: Number(row.vacation_quota != null ? row.vacation_quota : 22),
       stayStartDate: row.stay_start_date || null,
       stayEndDate: row.stay_end_date || null,
+      internYear: row.intern_year || '',
+      tutorId: row.tutor_id || null,
+      originService: row.origin_service || '',
+      trainingNotes: row.training_notes || '',
       active: row.active !== false
     };
   }
@@ -103,7 +107,39 @@
       vacation_quota: Number(m.vacationQuota != null ? m.vacationQuota : 22),
       stay_start_date: m.stayStartDate || null,
       stay_end_date: m.stayEndDate || null,
+      intern_year: m.internYear || '',
+      tutor_id: m.tutorId || null,
+      origin_service: m.originService || '',
+      training_notes: m.trainingNotes || '',
       active: m.active !== false
+    };
+  }
+
+  function mapRotationFromDb(row) {
+    return {
+      id: row.id,
+      memberId: row.member_id,
+      title: row.title,
+      location: row.location || '',
+      rotationType: row.rotation_type || 'externo',
+      startDate: row.start_date,
+      endDate: row.end_date,
+      absenceId: row.absence_id || null,
+      notes: row.notes || ''
+    };
+  }
+
+  function mapRotationToDb(r) {
+    return {
+      id: r.id,
+      member_id: r.memberId,
+      title: r.title,
+      location: r.location || '',
+      rotation_type: r.rotationType || 'externo',
+      start_date: r.startDate,
+      end_date: r.endDate,
+      absence_id: r.absenceId || null,
+      notes: r.notes || ''
     };
   }
 
@@ -213,7 +249,8 @@
       sb.from('absences').select('*').order('start_date', { ascending: false }),
       sb.from('coverage_rules').select('*'),
       sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
-      sb.rpc('get_anonymous_aggregates').then(function (r) { return r; }, function () { return { data: null }; })
+      sb.rpc('get_anonymous_aggregates').then(function (r) { return r; }, function () { return { data: null }; }),
+      sb.from('intern_rotations').select('*').order('start_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; })
     ]);
 
     for (var i = 0; i < 4; i++) {
@@ -222,9 +259,11 @@
 
     var settingsRow = results[3].data;
     var anonData = (results[4] && !results[4].error && results[4].data) ? results[4].data : { members: [], absences: [] };
+    var rotationsRows = (results[5] && !results[5].error && Array.isArray(results[5].data)) ? results[5].data : [];
     return {
       members: (results[0].data || []).map(mapMemberFromDb),
       absences: (results[1].data || []).map(mapAbsenceFromDb),
+      internRotations: rotationsRows.map(mapRotationFromDb),
       anonMembers: Array.isArray(anonData.members) ? anonData.members : [],
       anonAbsences: Array.isArray(anonData.absences) ? anonData.absences : [],
       coverageRules: (results[2].data || []).map(mapRuleFromDb),
@@ -270,6 +309,19 @@
     if (res.error) throw res.error;
   }
 
+  async function upsertInternRotation(rotation) {
+    var sb = getClient();
+    var res = await sb.from('intern_rotations').upsert(mapRotationToDb(rotation)).select().single();
+    if (res.error) throw res.error;
+    return mapRotationFromDb(res.data);
+  }
+
+  async function deleteInternRotation(id) {
+    var sb = getClient();
+    var res = await sb.from('intern_rotations').delete().eq('id', id);
+    if (res.error) throw res.error;
+  }
+
   async function upsertCoverageRule(rule) {
     var sb = getClient();
     var res = await sb.from('coverage_rules').upsert(mapRuleToDb(rule)).select().single();
@@ -303,6 +355,10 @@
       var r3 = await sb.from('absences').upsert(localState.absences.map(mapAbsenceToDb));
       if (r3.error) throw r3.error;
     }
+    if (localState.internRotations && localState.internRotations.length) {
+      var r4 = await sb.from('intern_rotations').upsert(localState.internRotations.map(mapRotationToDb));
+      if (r4.error) throw r4.error;
+    }
     await saveSettings(localState.settings || { customHolidays: [], alertOnlyWorkingDays: true });
   }
 
@@ -314,6 +370,7 @@
       .channel('equipa-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'absences' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'intern_rotations' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coverage_rules' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, onChange)
       .subscribe();
@@ -344,6 +401,8 @@
     deleteMember: deleteMember,
     upsertAbsence: upsertAbsence,
     deleteAbsence: deleteAbsence,
+    upsertInternRotation: upsertInternRotation,
+    deleteInternRotation: deleteInternRotation,
     upsertCoverageRule: upsertCoverageRule,
     saveSettings: saveSettings,
     pushLocalDataToCloud: pushLocalDataToCloud,

@@ -1079,6 +1079,77 @@
     doc.save('equipa_' + D.todayISO() + '.pdf');
   }
 
+  // 9. PDF INTERNOS E ESTÁGIOS
+  function exportInternsPDF(interns, rotations, filtersSummary, year) {
+    var doc = createDoc('landscape');
+    var customHolidays = App.Store.getState().settings.customHolidays || [];
+    var y = 29;
+    var ifeCount = interns.filter(function (m) { return m.category === 'Interno Formação Específica'; }).length;
+    var ifgCount = interns.filter(function (m) { return m.category === 'Interno Formação Geral'; }).length;
+
+    y = drawSectionHeading(doc, y, 'Resumo de Internos (' + interns.length + ' elemento(s))');
+    doc.autoTable(Object.assign(baseTableOptions(y), {
+      head: [['Total Internos', 'IFE (Formação Específica)', 'IFG (Formação Geral)', 'Estágios Registados']],
+      body: [[String(interns.length), String(ifeCount), String(ifgCount), String(rotations.length)]],
+      styles: Object.assign(baseTableOptions(y).styles, { halign: 'center', fontStyle: 'bold' })
+    }));
+
+    y = doc.lastAutoTable.finalY + 7;
+    y = drawSectionHeading(doc, y, 'Lista Nominal de Internos');
+    var rows = interns.map(function (m) {
+      var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
+      var vac = App.Store.getMemberVacationBalance(m.id, year);
+      var stay = (m.stayStartDate || m.stayEndDate)
+        ? ((m.stayStartDate ? D.formatDatePT(m.stayStartDate) : '...') + ' a ' + (m.stayEndDate ? D.formatDatePT(m.stayEndDate) : '...'))
+        : 'Permanente';
+      return [
+        safePdfText(App.formatMemberName(m)),
+        safePdfText(App.getCategoryMeta(m.category).short),
+        safePdfText(m.internYear || '-'),
+        safePdfText(m.sector),
+        safePdfText(m.specialty || App.CONFIG.DEFAULT_SPECIALTY),
+        safePdfText(m.originService || '-'),
+        safePdfText(tutor ? App.formatMemberName(tutor) : '-'),
+        safePdfText(stay),
+        D.formatNumberPT(vac.usedDays) + '/' + vac.quota + ' (Disp: ' + D.formatNumberPT(vac.remainingDays) + 'd)'
+      ];
+    });
+    doc.autoTable(Object.assign(baseTableOptions(y), {
+      head: [['Nome', 'Tipologia', 'Ano', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência', 'Férias (' + year + ')']],
+      body: rows.length ? rows : [['Sem internos para os filtros selecionados', '', '', '', '', '', '', '', '']],
+      styles: Object.assign(baseTableOptions(y).styles, { fontSize: 7 })
+    }));
+
+    var internIds = {};
+    interns.forEach(function (m) { internIds[m.id] = m; });
+    var filteredRots = rotations.filter(function (r) { return !!internIds[r.memberId]; });
+    if (filteredRots.length > 0) {
+      doc.addPage();
+      y = drawSectionHeading(doc, 29, 'Estágios & Rotações');
+      var rotRows = filteredRots.map(function (r) {
+        var m = internIds[r.memberId];
+        var calc = D.calculateAbsenceDays({ startDate: r.startDate, endDate: r.endDate, period: 'full' }, customHolidays);
+        return [
+          safePdfText(App.formatMemberName(m)),
+          safePdfText(m.sector),
+          safePdfText(r.title),
+          safePdfText(r.location || '-'),
+          D.formatDatePT(r.startDate) + ' a ' + D.formatDatePT(r.endDate),
+          D.formatNumberPT(calc.workingDays) + 'd',
+          r.rotationType === 'externo' ? 'Externo (Calendários)' : 'Interno',
+          safePdfText(r.notes || '-')
+        ];
+      });
+      doc.autoTable(Object.assign(baseTableOptions(y), {
+        head: [['Interno', 'Sector', 'Estágio', 'Local / Serviço', 'Datas', 'Dias Úteis', 'Tipo', 'Observações']],
+        body: rotRows
+      }));
+    }
+
+    stampHeaderAndFooter(doc, 'Gestão de Internos (IFE / IFG)', 'Lista de Internos, Orientadores e Estágios', filtersSummary || 'Todos os internos');
+    doc.save('internos_' + D.todayISO() + '.pdf');
+  }
+
   App.PdfExport = {
     exportAnnualPDF: exportAnnualPDF,
     exportMonthlyPDF: exportMonthlyPDF,
@@ -1087,6 +1158,7 @@
     exportDailyPDF: exportDailyPDF,
     exportListPDF: exportListPDF,
     exportAnalyticsPDF: exportAnalyticsPDF,
-    exportTeamPDF: exportTeamPDF
+    exportTeamPDF: exportTeamPDF,
+    exportInternsPDF: exportInternsPDF
   };
 })(window);

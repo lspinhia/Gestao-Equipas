@@ -10,6 +10,7 @@
     cloudUser: null,
     members: [],
     absences: [],
+    internRotations: [],
     anonMembers: [],
     anonAbsences: [],
     coverageRules: [],
@@ -36,6 +37,7 @@
       global.localStorage.setItem(App.CONFIG.STORAGE_KEY, JSON.stringify({
         members: state.members,
         absences: state.absences,
+        internRotations: state.internRotations,
         coverageRules: state.coverageRules,
         settings: state.settings,
         demoUserId: state.demoUserId
@@ -64,7 +66,11 @@
       name: name,
       specialty: m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
       stayStartDate: m.stayStartDate || null,
-      stayEndDate: m.stayEndDate || null
+      stayEndDate: m.stayEndDate || null,
+      internYear: m.internYear || '',
+      tutorId: m.tutorId || null,
+      originService: m.originService || '',
+      trainingNotes: m.trainingNotes || ''
     });
   }
 
@@ -76,6 +82,7 @@
         if (parsed && Array.isArray(parsed.members)) {
           state.members = parsed.members.map(normalizeMember);
           state.absences = parsed.absences || [];
+          state.internRotations = parsed.internRotations || [];
           state.coverageRules = parsed.coverageRules || [];
           state.settings = parsed.settings || { customHolidays: [], alertOnlyWorkingDays: true };
           state.demoUserId = parsed.demoUserId || (parsed.members[0] && parsed.members[0].id) || null;
@@ -88,6 +95,7 @@
     var empty = App.createEmptyData();
     state.members = empty.members;
     state.absences = empty.absences;
+    state.internRotations = empty.internRotations || [];
     state.anonMembers = [];
     state.anonAbsences = [];
     state.coverageRules = empty.coverageRules;
@@ -132,6 +140,7 @@
     var data = await App.Cloud.fetchAllData();
     state.members = (data.members || []).map(normalizeMember);
     state.absences = data.absences;
+    state.internRotations = data.internRotations || [];
     state.anonMembers = data.anonMembers || [];
     state.anonAbsences = data.anonAbsences || [];
     state.coverageRules = data.coverageRules;
@@ -265,6 +274,22 @@
     canViewApprovalsTab: function () {
       var role = getCurrentUser().role;
       return role !== 'consulta';
+    },
+    canViewInternsTab: function () {
+      var role = getCurrentUser().role;
+      return role !== 'membro';
+    },
+    canManageInterns: function () {
+      return getCurrentUser().role === 'coordenador';
+    },
+    canManageRotation: function (memberId) {
+      var user = getCurrentUser();
+      if (user.role === 'coordenador') return true;
+      if (user.role === 'gestor_sector') {
+        var m = getMemberById(memberId);
+        return !!(m && m.role !== 'coordenador' && m.sector === user.sector);
+      }
+      return false;
     },
     getAllowedTargetMembers: function () {
       var user = getCurrentUser();
@@ -456,6 +481,9 @@
       await App.Cloud.deleteAbsence(id);
     }
     state.absences = state.absences.filter(function (a) { return a.id !== id; });
+    state.internRotations.forEach(function (r) {
+      if (r.absenceId === id) r.absenceId = null;
+    });
     saveLocal();
     notify();
   }
@@ -472,6 +500,7 @@
     if (stayStart && stayEnd && stayEnd < stayStart) {
       throw new Error('A data de fim do período de permanência deve ser igual ou posterior à data de início.');
     }
+    var prev = payload.id ? state.members.find(function (m) { return m.id === payload.id; }) : null;
     var record = normalizeMember({
       id: payload.id || App.uuid(),
       userId: payload.userId || null,
@@ -485,6 +514,10 @@
       vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
       stayStartDate: stayStart || null,
       stayEndDate: stayEnd || null,
+      internYear: payload.internYear !== undefined ? String(payload.internYear || '').trim() : (prev ? prev.internYear : ''),
+      tutorId: payload.tutorId !== undefined ? (payload.tutorId || null) : (prev ? prev.tutorId : null),
+      originService: payload.originService !== undefined ? String(payload.originService || '').trim() : (prev ? prev.originService : ''),
+      trainingNotes: payload.trainingNotes !== undefined ? String(payload.trainingNotes || '').trim() : (prev ? prev.trainingNotes : ''),
       active: payload.active !== false
     });
     if (state.mode === 'cloud') {
@@ -521,12 +554,117 @@
       await App.Cloud.deleteMember(id);
     }
     state.members = state.members.filter(function (m) { return m.id !== id; });
+    state.members.forEach(function (m) {
+      if (m.tutorId === id) m.tutorId = null;
+    });
     state.absences = state.absences.filter(function (a) { return a.memberId !== id; });
+    state.internRotations = state.internRotations.filter(function (r) { return r.memberId !== id; });
     if (state.demoUserId === id) {
       state.demoUserId = (state.members[0] && state.members[0].id) || null;
     }
     saveLocal();
     notify();
+  }
+
+  async function saveInternRotation(payload) {
+    if (!payload.memberId || !Permissions.canManageRotation(payload.memberId)) {
+      throw new Error('Sem permissão para gerir estágios deste interno.');
+    }
+    var title = (payload.title || '').trim();
+    if (!title) {
+      throw new Error('O nome/título do estágio é obrigatório.');
+    }
+    if (!payload.startDate || !payload.endDate || payload.endDate < payload.startDate) {
+      throw new Error('O intervalo de datas do estágio é inválido.');
+    }
+    var rotationType = payload.rotationType === 'interno' ? 'interno' : 'externo';
+    var location = (payload.location || '').trim();
+    var notes = (payload.notes || '').trim();
+    var existing = payload.id ? state.internRotations.find(function (r) { return r.id === payload.id; }) : null;
+    var absenceId = existing ? existing.absenceId : null;
+
+    if (rotationType === 'externo') {
+      var existingAbsence = absenceId ? state.absences.find(function (a) { return a.id === absenceId; }) : null;
+      var absRecord = {
+        id: existingAbsence ? existingAbsence.id : App.uuid(),
+        memberId: payload.memberId,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        period: 'full',
+        reason: 'Estágio',
+        status: 'aprovada',
+        notes: 'Estágio: ' + title + (location ? ' (' + location + ')' : ''),
+        decisionNote: '',
+        decidedAt: new Date().toISOString()
+      };
+      if (state.mode === 'cloud') {
+        absRecord = await App.Cloud.upsertAbsence(absRecord);
+      }
+      var absIdx = state.absences.findIndex(function (a) { return a.id === absRecord.id; });
+      if (absIdx >= 0) state.absences[absIdx] = absRecord;
+      else state.absences.unshift(absRecord);
+      absenceId = absRecord.id;
+    } else if (absenceId) {
+      var oldAbs = state.absences.find(function (a) { return a.id === absenceId; });
+      if (oldAbs) {
+        if (state.mode === 'cloud') {
+          await App.Cloud.deleteAbsence(absenceId);
+        }
+        state.absences = state.absences.filter(function (a) { return a.id !== absenceId; });
+      }
+      absenceId = null;
+    }
+
+    var rotRecord = {
+      id: payload.id || App.uuid(),
+      memberId: payload.memberId,
+      title: title,
+      location: location,
+      rotationType: rotationType,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+      absenceId: absenceId || null,
+      notes: notes
+    };
+    if (state.mode === 'cloud') {
+      rotRecord = await App.Cloud.upsertInternRotation(rotRecord);
+    }
+    var rIdx = state.internRotations.findIndex(function (r) { return r.id === rotRecord.id; });
+    if (rIdx >= 0) state.internRotations[rIdx] = rotRecord;
+    else state.internRotations.unshift(rotRecord);
+
+    saveLocal();
+    notify();
+    return rotRecord;
+  }
+
+  async function deleteInternRotation(id) {
+    var existing = state.internRotations.find(function (r) { return r.id === id; });
+    if (!existing) throw new Error('Estágio não encontrado.');
+    if (!Permissions.canManageRotation(existing.memberId)) {
+      throw new Error('Sem permissão para eliminar este estágio.');
+    }
+    if (existing.absenceId) {
+      var linkedAbs = state.absences.find(function (a) { return a.id === existing.absenceId; });
+      if (linkedAbs) {
+        if (state.mode === 'cloud') {
+          await App.Cloud.deleteAbsence(existing.absenceId);
+        }
+        state.absences = state.absences.filter(function (a) { return a.id !== existing.absenceId; });
+      }
+    }
+    if (state.mode === 'cloud') {
+      await App.Cloud.deleteInternRotation(id);
+    }
+    state.internRotations = state.internRotations.filter(function (r) { return r.id !== id; });
+    saveLocal();
+    notify();
+  }
+
+  function getInterns() {
+    return state.members.filter(function (m) {
+      return App.isInternMember(m) && Permissions.canViewMember(m);
+    });
   }
 
   async function importTeamMembers(items) {
@@ -628,6 +766,7 @@
     var empty = App.createEmptyData();
     state.members = empty.members;
     state.absences = empty.absences;
+    state.internRotations = empty.internRotations || [];
     state.anonMembers = [];
     state.anonAbsences = [];
     state.coverageRules = empty.coverageRules;
@@ -643,6 +782,7 @@
       exportedAt: new Date().toISOString(),
       members: state.members,
       absences: state.absences,
+      internRotations: state.internRotations,
       coverageRules: state.coverageRules,
       settings: state.settings
     }, null, 2);
@@ -658,6 +798,7 @@
     }
     state.members = parsed.members.map(normalizeMember);
     state.absences = parsed.absences;
+    state.internRotations = parsed.internRotations || [];
     state.coverageRules = parsed.coverageRules || state.coverageRules;
     state.settings = parsed.settings || state.settings;
     state.demoUserId = (parsed.members[0] && parsed.members[0].id) || state.demoUserId;
@@ -1259,6 +1400,9 @@
     deleteAbsence: deleteAbsence,
     saveMember: saveMember,
     deleteMember: deleteMember,
+    saveInternRotation: saveInternRotation,
+    deleteInternRotation: deleteInternRotation,
+    getInterns: getInterns,
     importTeamMembers: importTeamMembers,
     saveCoverageRule: saveCoverageRule,
     updateSettings: updateSettings,

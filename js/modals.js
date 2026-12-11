@@ -587,10 +587,263 @@
     }
   }
 
+  function openInternModal(memberId) {
+    var existing = memberId ? App.Store.getMemberById(memberId) : null;
+    var isNew = !existing;
+    var m = existing || {
+      title: 'Dr.',
+      name: '',
+      email: '',
+      sector: '1-D',
+      category: 'Interno Formação Específica',
+      specialty: App.CONFIG.DEFAULT_SPECIALTY,
+      role: 'membro_plus',
+      vacationQuota: 22,
+      stayStartDate: '',
+      stayEndDate: '',
+      internYear: '1.º Ano',
+      tutorId: '',
+      originService: '',
+      trainingNotes: '',
+      active: true
+    };
+
+    var currentTitle = m.title != null ? m.title : '';
+    var titleOpts = App.CONFIG.TITLES.map(function (t) {
+      var lbl = t === '' ? '(Sem título)' : t;
+      return '<option value="' + App.escapeHtml(t) + '"' + (currentTitle === t ? ' selected' : '') + '>' + App.escapeHtml(lbl) + '</option>';
+    }).join('');
+    var sectorOpts = App.CONFIG.SECTORS.map(function (s) {
+      return '<option value="' + App.escapeHtml(s.id) + '"' + (m.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+    }).join('');
+    var catOpts = App.CONFIG.INTERN_CATEGORIES.map(function (c) {
+      return '<option value="' + App.escapeHtml(c) + '"' + (m.category === c ? ' selected' : '') + '>' + App.escapeHtml(c) + '</option>';
+    }).join('');
+    var yearOpts = App.CONFIG.INTERN_YEARS.map(function (y) {
+      var lbl = y === '' ? '(Não especificado)' : y;
+      return '<option value="' + App.escapeHtml(y) + '"' + ((m.internYear || '') === y ? ' selected' : '') + '>' + App.escapeHtml(lbl) + '</option>';
+    }).join('');
+    var specialists = App.Store.getActiveMembers().filter(function (sp) {
+      return sp.category === 'Especialista';
+    }).sort(function (a, b) {
+      return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
+    });
+    var tutorOpts = '<option value="">(Sem orientador atribuído)</option>' + specialists.map(function (sp) {
+      return '<option value="' + App.escapeHtml(sp.id) + '"' + ((m.tutorId || '') === sp.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(sp)) + ' (' + App.escapeHtml(sp.sector) + ')</option>';
+    }).join('');
+
+    var currentSpec = m.specialty || App.CONFIG.DEFAULT_SPECIALTY;
+    var specList = App.CONFIG.MEDICAL_SPECIALTIES.slice();
+    if (specList.indexOf(currentSpec) < 0) specList.unshift(currentSpec);
+    var specOpts = specList.map(function (sp) {
+      return '<option value="' + App.escapeHtml(sp) + '"' + (currentSpec === sp ? ' selected' : '') + '>' + App.escapeHtml(sp) + '</option>';
+    }).join('');
+
+    var roleOpts = ['membro_plus', 'membro', 'consulta'].map(function (k) {
+      var r = App.CONFIG.ROLES[k];
+      return '<option value="' + k + '"' + ((m.role || 'membro_plus') === k ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
+    }).join('');
+
+    var bodyHtml = (
+      '<form class="form-grid">' +
+      '  <div class="form-field"><label for="int-title">Título</label><select id="int-title" class="input-select">' + titleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="int-name">Nome</label><input type="text" id="int-name" class="input" value="' + App.escapeHtml(m.name) + '" placeholder="Ex.: João Silva"></div>' +
+      '  <div class="form-field full"><label for="int-email">Email (para login na Cloud)</label><input type="email" id="int-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="joao.silva@equipa.pt"></div>' +
+      '  <div class="form-field"><label for="int-category">Tipologia</label><select id="int-category" class="input-select">' + catOpts + '</select></div>' +
+      '  <div class="form-field"><label for="int-year">Ano do Internato</label><select id="int-year" class="input-select">' + yearOpts + '</select></div>' +
+      '  <div class="form-field"><label for="int-sector">Sector</label><select id="int-sector" class="input-select">' + sectorOpts + '</select></div>' +
+      '  <div class="form-field"><label for="int-tutor">Orientador de Formação</label><select id="int-tutor" class="input-select">' + tutorOpts + '</select></div>' +
+      '  <div class="form-field full"><label for="int-specialty">Especialidade</label><select id="int-specialty" class="input-select">' + specOpts + '</select></div>' +
+      '  <div class="form-field full"><label for="int-origin">Serviço / Hospital de Origem (se externo)</label><input type="text" id="int-origin" class="input" value="' + App.escapeHtml(m.originService || '') + '" placeholder="Ex.: ULS Santa Maria — Cardiologia"></div>' +
+      '  <div class="form-field"><label for="int-stay-start">Permanência — Data Início</label><input type="date" id="int-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
+      '  <div class="form-field"><label for="int-stay-end">Permanência — Data Fim</label><input type="date" id="int-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +
+      '  <div class="form-field"><label for="int-role">Perfil de Acesso</label><select id="int-role" class="input-select">' + roleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="int-quota">Plafond Férias (dias)</label><input type="number" id="int-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
+      '  <div class="form-field full"><label for="int-notes">Notas de Formação</label><textarea id="int-notes" class="textarea" placeholder="Objetivos formativos, observações...">' + App.escapeHtml(m.trainingNotes || '') + '</textarea></div>' +
+      '  <div class="form-field full"><label class="checkbox-label"><input type="checkbox" id="int-active"' + (m.active !== false ? ' checked' : '') + '> Interno ativo</label></div>' +
+      '</form>'
+    );
+
+    var canDel = !isNew && App.Store.Permissions.canManageInterns() && existing.id !== App.Store.getCurrentUser().id;
+    var leftFooter = canDel ? '<button type="button" class="btn btn-danger btn-sm" id="int-delete">Remover Interno</button>' : '';
+    var footerHtml = '<div>' + leftFooter + '</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="int-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="int-save">Guardar Interno</button></div>';
+
+    openModalHtml(isNew ? 'Adicionar Interno' : 'Editar Interno', bodyHtml, footerHtml);
+
+    var root = getRoot();
+    root.querySelector('#int-cancel').addEventListener('click', closeModal);
+    var delBtn = root.querySelector('#int-delete');
+    if (delBtn) {
+      delBtn.addEventListener('click', async function () {
+        if (!global.confirm('Tem a certeza que pretende remover "' + App.formatMemberName(existing) + '" da equipa e dos Internos?')) return;
+        try {
+          await App.Store.deleteMember(existing.id);
+          closeModal();
+          App.UI.toast('Interno removido.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    root.querySelector('#int-save').addEventListener('click', async function () {
+      try {
+        await App.Store.saveMember({
+          id: existing ? existing.id : null,
+          userId: existing ? existing.userId : null,
+          title: root.querySelector('#int-title').value,
+          name: root.querySelector('#int-name').value,
+          email: root.querySelector('#int-email').value,
+          sector: root.querySelector('#int-sector').value,
+          category: root.querySelector('#int-category').value,
+          specialty: root.querySelector('#int-specialty').value,
+          role: root.querySelector('#int-role').value,
+          vacationQuota: Number(root.querySelector('#int-quota').value),
+          stayStartDate: root.querySelector('#int-stay-start').value || null,
+          stayEndDate: root.querySelector('#int-stay-end').value || null,
+          internYear: root.querySelector('#int-year').value,
+          tutorId: root.querySelector('#int-tutor').value || null,
+          originService: root.querySelector('#int-origin').value,
+          trainingNotes: root.querySelector('#int-notes').value,
+          active: root.querySelector('#int-active').checked
+        });
+        closeModal();
+        App.UI.toast(isNew ? 'Interno adicionado (sincronizado com a Equipa).' : 'Dados do interno atualizados.', 'success');
+      } catch (err) {
+        App.UI.toast(err.message, 'error');
+      }
+    });
+  }
+
+  function openRotationModal(opts) {
+    opts = opts || {};
+    var state = App.Store.getState();
+    var existing = opts.rotationId ? state.internRotations.find(function (r) { return r.id === opts.rotationId; }) : null;
+    var isNew = !existing;
+    var interns = App.Store.getInterns().filter(function (m) {
+      return App.Store.Permissions.canManageRotation(m.id);
+    }).sort(function (a, b) {
+      return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
+    });
+
+    if (isNew && interns.length === 0) {
+      App.UI.toast('Não existem internos no seu âmbito para registar estágios.', 'warning');
+      return;
+    }
+
+    var defaultMemberId = existing ? existing.memberId : (opts.memberId || (interns[0] && interns[0].id) || '');
+    var memberOpts = interns.map(function (m) {
+      return '<option value="' + App.escapeHtml(m.id) + '"' + (m.id === defaultMemberId ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' (' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + ')</option>';
+    }).join('');
+
+    var rotType = existing ? existing.rotationType : 'externo';
+    var typeOpts = Object.keys(App.CONFIG.ROTATION_TYPES).map(function (k) {
+      var rt = App.CONFIG.ROTATION_TYPES[k];
+      return '<option value="' + k + '"' + (k === rotType ? ' selected' : '') + '>' + App.escapeHtml(rt.label) + '</option>';
+    }).join('');
+
+    var startVal = existing ? existing.startDate : D.todayISO();
+    var endVal = existing ? existing.endDate : startVal;
+
+    var bodyHtml = (
+      '<form class="form-grid">' +
+      '  <div class="form-field full"><label for="rot-member">Interno</label><select id="rot-member" class="input-select"' + (!isNew ? ' disabled' : '') + '>' + memberOpts + '</select></div>' +
+      '  <div class="form-field full"><label for="rot-title">Nome / Área do Estágio</label><input type="text" id="rot-title" class="input" value="' + App.escapeHtml(existing ? existing.title : '') + '" placeholder="Ex.: Estágio de Cardiologia / Urgência"></div>' +
+      '  <div class="form-field full"><label for="rot-location">Local / Serviço</label><input type="text" id="rot-location" class="input" value="' + App.escapeHtml(existing ? (existing.location || '') : '') + '" placeholder="Ex.: Serviço de Cardiologia — Piso 4"></div>' +
+      '  <div class="form-field full"><label for="rot-type">Tipo de Estágio</label><select id="rot-type" class="input-select">' + typeOpts + '</select></div>' +
+      '  <div class="form-field"><label for="rot-start">Data Início</label><input type="date" id="rot-start" class="input" value="' + App.escapeHtml(startVal) + '"></div>' +
+      '  <div class="form-field"><label for="rot-end">Data Fim</label><input type="date" id="rot-end" class="input" value="' + App.escapeHtml(endVal) + '"></div>' +
+      '  <div class="form-field full"><label for="rot-notes">Observações</label><textarea id="rot-notes" class="textarea" placeholder="Notas opcionais...">' + App.escapeHtml(existing ? (existing.notes || '') : '') + '</textarea></div>' +
+      '</form>' +
+      '<div id="rot-preview-box" class="stack-md"></div>'
+    );
+
+    var leftBtn = !isNew ? '<button type="button" class="btn btn-danger btn-sm" id="rot-delete">Eliminar Estágio</button>' : '';
+    var footerHtml = '<div>' + leftBtn + '</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="rot-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="rot-save">Guardar Estágio</button></div>';
+
+    openModalHtml(isNew ? 'Novo Estágio / Rotação' : 'Editar Estágio / Rotação', bodyHtml, footerHtml);
+
+    var root = getRoot();
+    function updatePreview() {
+      var mId = root.querySelector('#rot-member').value;
+      var sDate = root.querySelector('#rot-start').value;
+      var eDate = root.querySelector('#rot-end').value;
+      var tp = root.querySelector('#rot-type').value;
+      var box = root.querySelector('#rot-preview-box');
+      if (!sDate || !eDate || eDate < sDate) {
+        box.innerHTML = '<div class="banner banner-danger"><div>A data de fim deve ser igual ou posterior à data de início.</div></div>';
+        return;
+      }
+      var customHolidays = App.Store.getState().settings.customHolidays || [];
+      var calc = D.calculateAbsenceDays({ startDate: sDate, endDate: eDate, period: 'full' }, customHolidays);
+      var syncText = tp === 'externo'
+        ? 'Será criada/atualizada automaticamente uma ausência aprovada com razão <strong>Estágio</strong> nos Calendários.'
+        : 'Estágio interno no sector: não cria ausência nos Calendários.';
+      var alertsHtml = '';
+      if (tp === 'externo') {
+        var simAlerts = App.Store.simulateAbsenceAlerts({
+          id: existing && existing.absenceId ? existing.absenceId : 'tmp-rot',
+          memberId: mId,
+          startDate: sDate,
+          endDate: eDate,
+          period: 'full',
+          reason: 'Estágio',
+          status: 'aprovada'
+        });
+        if (simAlerts.length > 0) {
+          alertsHtml = '<div class="banner banner-warning"><div><strong>⚠ Impacto na cobertura mínima (' + simAlerts.length + ' alerta(s))</strong></div></div>';
+        }
+      }
+      box.innerHTML = '<div class="banner banner-info"><div><strong>Duração:</strong> ' + D.formatNumberPT(calc.workingDays) + ' dia(s) útil(eis). ' + syncText + '</div></div>' + alertsHtml;
+    }
+
+    ['#rot-member', '#rot-start', '#rot-end', '#rot-type'].forEach(function (sel) {
+      var el = root.querySelector(sel);
+      if (el) el.addEventListener('change', updatePreview);
+    });
+    updatePreview();
+
+    root.querySelector('#rot-cancel').addEventListener('click', closeModal);
+    var delBtn = root.querySelector('#rot-delete');
+    if (delBtn) {
+      delBtn.addEventListener('click', async function () {
+        if (!global.confirm('Eliminar este estágio?')) return;
+        try {
+          await App.Store.deleteInternRotation(existing.id);
+          closeModal();
+          App.UI.toast('Estágio eliminado.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    root.querySelector('#rot-save').addEventListener('click', async function () {
+      try {
+        await App.Store.saveInternRotation({
+          id: existing ? existing.id : null,
+          memberId: root.querySelector('#rot-member').value,
+          title: root.querySelector('#rot-title').value,
+          location: root.querySelector('#rot-location').value,
+          rotationType: root.querySelector('#rot-type').value,
+          startDate: root.querySelector('#rot-start').value,
+          endDate: root.querySelector('#rot-end').value,
+          notes: root.querySelector('#rot-notes').value
+        });
+        closeModal();
+        App.UI.toast(isNew ? 'Estágio registado com sucesso.' : 'Estágio atualizado.', 'success');
+      } catch (err) {
+        App.UI.toast(err.message, 'error');
+      }
+    });
+  }
+
   App.Modals = {
     closeModal: closeModal,
     openAbsenceModal: openAbsenceModal,
     openMemberModal: openMemberModal,
+    openInternModal: openInternModal,
+    openRotationModal: openRotationModal,
     openAuthModal: openAuthModal,
     openTeamExportModal: openTeamExportModal,
     openTeamImportModal: openTeamImportModal

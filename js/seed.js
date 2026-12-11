@@ -7,6 +7,7 @@
     return {
       members: [],
       absences: [],
+      internRotations: [],
       coverageRules: [],
       settings: {
         customHolidays: [],

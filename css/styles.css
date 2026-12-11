@@ -2176,6 +2176,80 @@ textarea {
   border-style: dashed;
 }
 
+/* Ícone Área Cool abaixo do Modo de Dados */
+.sidebar-brand-badge {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.sidebar-cool-icon {
+  width: 100%;
+  max-width: 148px;
+  height: auto;
+  border-radius: 12px;
+  display: block;
+  object-fit: contain;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Mapa Temporal de Internos (Gantt anual) */
+.intern-gantt-cell {
+  min-width: 66px;
+  height: 34px;
+  padding: 3px !important;
+  vertical-align: middle;
+}
+
+.intern-gantt-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.intern-stay-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.25);
+  border: 1px solid var(--primary);
+}
+
+.intern-rot-chip {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  max-width: 78px;
+}
+
+.intern-rot-ext {
+  background: #fef3c7;
+  color: #92400e;
+  border-left: 3px solid #d97706;
+}
+
+.intern-rot-int {
+  background: #ccfbf1;
+  color: #0f766e;
+  border-left: 3px solid #0f766e;
+}
+
+:root[data-theme="dark"] .intern-rot-ext {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+
+:root[data-theme="dark"] .intern-rot-int {
+  background: rgba(20, 184, 166, 0.22);
+  color: #5eead4;
+}
+
 /* Rodapé de copyright */
 .app-footer {
   margin-top: auto;

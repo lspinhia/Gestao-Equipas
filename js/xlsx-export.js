@@ -867,11 +867,80 @@
     };
   }
 
+  // 5. XLSX Internos & Estágios
+  async function exportInternsXLSX(interns, rotations, filtersSummary, year) {
+    var wb = createWorkbook();
+    var customHolidays = App.Store.getState().settings.customHolidays || [];
+
+    var ws1 = wb.addWorksheet('Internos', { views: [{ state: 'frozen', ySplit: 4 }] });
+    var h1 = ['Nome', 'Email', 'Tipologia', 'Ano Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
+    setupSheetHeader(ws1, 'Lista de Internos (' + interns.length + ')', filtersSummary || 'IFE / IFG', h1.length);
+    ws1.addRow(h1);
+    styleHeaderRow(ws1, 4);
+
+    interns.forEach(function (m, idx) {
+      var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
+      var vac = App.Store.getMemberVacationBalance(m.id, year);
+      var row = ws1.addRow([
+        App.formatMemberName(m),
+        m.email || '',
+        m.category,
+        m.internYear || '',
+        m.sector,
+        m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+        m.originService || '',
+        tutor ? App.formatMemberName(tutor) : '',
+        m.stayStartDate ? D.formatDatePT(m.stayStartDate) : 'Permanente',
+        m.stayEndDate ? D.formatDatePT(m.stayEndDate) : 'Permanente',
+        vac.usedDays,
+        vac.quota,
+        m.trainingNotes || ''
+      ]);
+      styleDataRow(row, idx % 2 === 1, [11, 12]);
+      row.getCell(11).numFmt = '0.0';
+    });
+    ws1.autoFilter = { from: 'A4', to: 'M4' };
+    autoFitColumns(ws1, 12, 34);
+    addFooterRow(ws1, h1.length);
+
+    var ws2 = wb.addWorksheet('Estágios e Rotações', { views: [{ state: 'frozen', ySplit: 4 }] });
+    var h2 = ['Interno', 'Sector', 'Estágio / Rotação', 'Local / Serviço', 'Início', 'Fim', 'Dias Úteis', 'Tipo', 'Observações'];
+    setupSheetHeader(ws2, 'Estágios e Rotações de Internos', filtersSummary || '', h2.length);
+    ws2.addRow(h2);
+    styleHeaderRow(ws2, 4);
+
+    var internMap = {};
+    interns.forEach(function (m) { internMap[m.id] = m; });
+    rotations.filter(function (r) { return !!internMap[r.memberId]; }).forEach(function (r, idx) {
+      var m = internMap[r.memberId];
+      var calc = D.calculateAbsenceDays({ startDate: r.startDate, endDate: r.endDate, period: 'full' }, customHolidays);
+      var row = ws2.addRow([
+        App.formatMemberName(m),
+        m.sector,
+        r.title,
+        r.location || '',
+        D.formatDatePT(r.startDate),
+        D.formatDatePT(r.endDate),
+        calc.workingDays,
+        r.rotationType === 'externo' ? 'Estágio Externo (Calendários)' : 'Estágio Interno',
+        r.notes || ''
+      ]);
+      styleDataRow(row, idx % 2 === 1, [7]);
+      row.getCell(7).numFmt = '0.0';
+    });
+    ws2.autoFilter = { from: 'A4', to: 'I4' };
+    autoFitColumns(ws2, 12, 34);
+    addFooterRow(ws2, h2.length);
+
+    await downloadWorkbook(wb, 'internos_' + D.todayISO() + '.xlsx');
+  }
+
   App.XlsxExport = {
     exportListXLSX: exportListXLSX,
     exportMonthlySummaryXLSX: exportMonthlySummaryXLSX,
     exportAnalyticsXLSX: exportAnalyticsXLSX,
     exportTeamXLSX: exportTeamXLSX,
+    exportInternsXLSX: exportInternsXLSX,
     buildTeamTemplateWorkbook: buildTeamTemplateWorkbook,
     downloadTeamTemplateXLSX: downloadTeamTemplateXLSX,
     parseTeamXLSX: parseTeamXLSX

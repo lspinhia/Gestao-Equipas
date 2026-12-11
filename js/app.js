@@ -9,6 +9,7 @@
     calendarios: { title: 'Calendários', subtitle: 'Anual, Mensal, Semanal, Diário e Lista de Ausências' },
     aprovacoes: { title: 'Aprovações & Pedidos', subtitle: 'Gestão de pedidos pendentes e impacto na cobertura' },
     analises: { title: 'Análises', subtitle: 'Indicadores por Período, Sector, Categoria e Pessoa' },
+    internos: { title: 'Internos', subtitle: 'Gestão de internos (IFE/IFG), orientadores, estágios e mapa temporal' },
     equipa: { title: 'Equipa', subtitle: 'Membros, sectores, categorias e plafonds de férias' },
     definicoes: { title: 'Definições & Cloud', subtitle: 'Cobertura mínima, feriados PT e partilha multi-utilizador' },
     acerca: { title: 'Acerca / About', subtitle: 'Informação da aplicação, funcionalidades, segurança e créditos' }
@@ -260,6 +261,9 @@
       if (r === 'aprovacoes') {
         btn.classList.toggle('hidden', !App.Store.Permissions.canViewApprovalsTab());
       }
+      if (r === 'internos') {
+        btn.classList.toggle('hidden', !App.Store.Permissions.canViewInternsTab());
+      }
     });
 
     var pendingCount = state.absences.filter(function (a) {
@@ -342,12 +346,16 @@
     if (currentRoute === 'aprovacoes' && !App.Store.Permissions.canViewApprovalsTab()) {
       currentRoute = 'calendarios';
     }
+    if (currentRoute === 'internos' && !App.Store.Permissions.canViewInternsTab()) {
+      currentRoute = 'calendarios';
+    }
 
     updateChrome();
 
     var viewModule = App.Views.Calendars;
     if (currentRoute === 'aprovacoes') viewModule = App.Views.Approvals;
     else if (currentRoute === 'analises') viewModule = App.Views.Analytics;
+    else if (currentRoute === 'internos') viewModule = App.Views.Interns;
     else if (currentRoute === 'equipa') viewModule = App.Views.Team;
     else if (currentRoute === 'definicoes') viewModule = App.Views.Settings;
     else if (currentRoute === 'acerca') viewModule = App.Views.About;

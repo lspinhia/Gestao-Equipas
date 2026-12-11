@@ -20,6 +20,10 @@ create table if not exists public.members (
   vacation_quota numeric(4,1) not null default 22,
   stay_start_date date,
   stay_end_date date check (stay_end_date is null or stay_start_date is null or stay_end_date >= stay_start_date),
+  intern_year text not null default '',
+  tutor_id text references public.members(id) on delete set null,
+  origin_service text not null default '',
+  training_notes text not null default '',
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -30,6 +34,10 @@ alter table public.members alter column title set default '';
 alter table public.members add column if not exists specialty text not null default 'Medicina Interna';
 alter table public.members add column if not exists stay_start_date date;
 alter table public.members add column if not exists stay_end_date date;
+alter table public.members add column if not exists intern_year text not null default '';
+alter table public.members add column if not exists tutor_id text references public.members(id) on delete set null;
+alter table public.members add column if not exists origin_service text not null default '';
+alter table public.members add column if not exists training_notes text not null default '';
 
 do $$
 declare
@@ -82,10 +90,27 @@ create table if not exists public.app_settings (
 
 insert into public.app_settings (id) values (1) on conflict (id) do nothing;
 
+create table if not exists public.intern_rotations (
+  id text primary key default gen_random_uuid()::text,
+  member_id text not null references public.members(id) on delete cascade,
+  title text not null,
+  location text not null default '',
+  rotation_type text not null default 'externo' check (rotation_type in ('externo', 'interno')),
+  start_date date not null,
+  end_date date not null check (end_date >= start_date),
+  absence_id text references public.absences(id) on delete set null,
+  notes text not null default '',
+  created_at timestamptz not null default now()
+);
+
 create index if not exists idx_absences_dates on public.absences (start_date, end_date);
 create index if not exists idx_absences_member on public.absences (member_id);
 create index if not exists idx_members_sector on public.members (sector);
+create index if not exists idx_members_tutor on public.members (tutor_id);
 create index if not exists idx_members_email_lower on public.members (lower(email));
+create index if not exists idx_intern_rotations_member on public.intern_rotations (member_id);
+create index if not exists idx_intern_rotations_dates on public.intern_rotations (start_date, end_date);
+create index if not exists idx_intern_rotations_absence on public.intern_rotations (absence_id);
 
 -- 2. Funções auxiliares SECURITY DEFINER em schema privado (não expostas em /rest/v1/rpc)
 create or replace function private.get_my_role()
@@ -272,13 +297,14 @@ revoke execute on function public.get_anonymous_aggregates() from public, anon;
 grant execute on function public.get_anonymous_aggregates() to authenticated;
 
 -- 3. Permissões da Data API e Row Level Security (RLS)
-revoke all on public.members, public.absences, public.coverage_rules, public.app_settings from anon;
-grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings to authenticated;
+revoke all on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations from anon;
+grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations to authenticated;
 
 alter table public.members enable row level security;
 alter table public.absences enable row level security;
 alter table public.coverage_rules enable row level security;
 alter table public.app_settings enable row level security;
+alter table public.intern_rotations enable row level security;
 
 -- Políticas MEMBERS
 -- Apenas Coordenadores têm acesso aos dados dos coordenadores.
@@ -476,12 +502,97 @@ create policy settings_delete_coord on public.app_settings
   for delete to authenticated
   using ((select private.get_my_role()) = 'coordenador');
 
+-- Políticas INTERN_ROTATIONS
+drop policy if exists intern_rotations_select on public.intern_rotations;
+drop policy if exists intern_rotations_insert on public.intern_rotations;
+drop policy if exists intern_rotations_update on public.intern_rotations;
+drop policy if exists intern_rotations_delete on public.intern_rotations;
+
+create policy intern_rotations_select on public.intern_rotations
+  for select to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or exists (
+      select 1 from public.members m
+      where m.id = member_id
+        and m.role <> 'coordenador'
+        and (
+          (select private.get_my_role()) in ('gestor_sector', 'consulta')
+          or (
+            (select private.get_my_role()) = 'membro_plus'
+            and m.sector = (select private.get_my_sector())
+          )
+          or (
+            (select private.get_my_role()) = 'membro'
+            and m.id = (select private.get_my_member_id())
+          )
+        )
+    )
+  );
+
+create policy intern_rotations_insert on public.intern_rotations
+  for insert to authenticated
+  with check (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
+create policy intern_rotations_update on public.intern_rotations
+  for update to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  )
+  with check (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
+create policy intern_rotations_delete on public.intern_rotations
+  for delete to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
 -- 4. Realtime (idempotente)
 do $$
 declare
   t text;
 begin
-  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings'] loop
+  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings', 'intern_rotations'] loop
     if not exists (
       select 1
       from pg_publication_tables

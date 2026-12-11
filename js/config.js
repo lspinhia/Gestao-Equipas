@@ -40,6 +40,27 @@
 
     TITLES: ['', 'Dr.', 'Dr.ª', 'Prof.', 'Prof.ª', 'Enf.º', 'Enf.ª', 'Aluno(a)', 'Outro(a)'],
 
+    INTERN_CATEGORIES: ['Interno Formação Específica', 'Interno Formação Geral'],
+    INTERN_YEARS: ['', 'IFG', '1.º Ano', '2.º Ano', '3.º Ano', '4.º Ano', '5.º Ano'],
+    ROTATION_TYPES: {
+      externo: {
+        id: 'externo',
+        label: 'Estágio Externo (cria ausência nos Calendários)',
+        short: 'Externo',
+        color: '#d97706',
+        bg: '#fef3c7',
+        text: '#92400e'
+      },
+      interno: {
+        id: 'interno',
+        label: 'Estágio Interno (no sector, sem ausência)',
+        short: 'Interno',
+        color: '#0f766e',
+        bg: '#ccfbf1',
+        text: '#0f766e'
+      }
+    },
+
     MEDICAL_SPECIALTIES: [
       'Anatomia Patológica',
       'Anestesiologia',
@@ -184,6 +205,14 @@
 
   App.isMemberRole = function (role) {
     return role === 'membro' || role === 'membro_plus';
+  };
+
+  App.isInternCategory = function (cat) {
+    return cat === 'Interno Formação Específica' || cat === 'Interno Formação Geral';
+  };
+
+  App.isInternMember = function (member) {
+    return !!(member && App.isInternCategory(member.category));
   };
 
   App.getSectorMeta = function (sectorId) {
