@@ -19,6 +19,7 @@
   "build": {
     "appId": "pt.lspinhia.gestaodepessoas",
     "productName": "Gestão de Pessoas",
+    "afterPack": "./after-pack.js",
     "directories": {
       "output": "dist"
     },
