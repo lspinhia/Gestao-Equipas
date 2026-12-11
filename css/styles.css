@@ -2210,16 +2210,16 @@ textarea {
 }
 
 .intern-stay-bar {
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
-  background: rgba(15, 118, 110, 0.25);
-  border: 1px solid var(--primary);
+  background: var(--primary);
+  border: none;
 }
 
 .intern-rot-chip {
   font-size: 10px;
   font-weight: 600;
-  padding: 1px 4px;
+  padding: 2px 5px;
   border-radius: 3px;
   white-space: nowrap;
   overflow: hidden;
@@ -2229,25 +2229,15 @@ textarea {
 }
 
 .intern-rot-ext {
-  background: #fef3c7;
-  color: #92400e;
-  border-left: 3px solid #d97706;
+  background: #d97706;
+  color: #ffffff;
+  border: none;
 }
 
 .intern-rot-int {
-  background: #ccfbf1;
-  color: #0f766e;
-  border-left: 3px solid #0f766e;
-}
-
-:root[data-theme="dark"] .intern-rot-ext {
-  background: rgba(245, 158, 11, 0.22);
-  color: #fde68a;
-}
-
-:root[data-theme="dark"] .intern-rot-int {
-  background: rgba(20, 184, 166, 0.22);
-  color: #5eead4;
+  background: #0f766e;
+  color: #ffffff;
+  border: none;
 }
 
 /* Rodapé de copyright */

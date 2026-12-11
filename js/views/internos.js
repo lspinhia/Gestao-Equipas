@@ -7,6 +7,7 @@
   var ui = {
     subTab: 'lista', // 'lista' | 'estagios' | 'avaliacoes' | 'mapa'
     ganttYear: D.parseISO(D.todayISO()).getFullYear(),
+    ganttSector: 'ALL',
     lastEvalAlert: null,
     filters: {
       sector: 'ALL',
@@ -428,9 +429,24 @@
     var yearStart = year + '-01-01';
     var yearEnd = year + '-12-31';
 
+    var hasCoordIntern = App.Store.getInterns().some(function (m) {
+      return m.active !== false && m.sector === 'Coordenação';
+    });
+    if (!hasCoordIntern && ui.ganttSector === 'Coordenação') {
+      ui.ganttSector = 'ALL';
+    }
+    var ganttSectors = App.CONFIG.SECTORS.filter(function (s) {
+      return s.id !== 'Coordenação' || hasCoordIntern;
+    });
+    var sectorButtons =
+      '<button type="button" class="segmented-btn' + (ui.ganttSector === 'ALL' ? ' active' : '') + '" data-gantt-sector="ALL">Todos</button>' +
+      ganttSectors.map(function (s) {
+        return '<button type="button" class="segmented-btn' + (ui.ganttSector === s.id ? ' active' : '') + '" data-gantt-sector="' + App.escapeHtml(s.id) + '">' + App.escapeHtml(s.label) + '</button>';
+      }).join('');
+
     var interns = App.Store.getInterns().filter(function (m) {
       if (m.active === false) return false;
-      if (ui.filters.sector !== 'ALL' && m.sector !== ui.filters.sector) return false;
+      if (ui.ganttSector !== 'ALL' && m.sector !== ui.ganttSector) return false;
       if (ui.filters.category !== 'ALL' && m.category !== ui.filters.category) return false;
       return App.Store.isMemberActiveInRange(m, yearStart, yearEnd);
     }).sort(function (a, b) {
@@ -496,6 +512,10 @@
       '      <span class="legend-item"><span class="dot" style="background:#d97706"></span> Estágio Externo</span>' +
       '      <span class="legend-item"><span class="dot" style="background:#0f766e"></span> Estágio Interno</span>' +
       '    </div>' +
+      '  </div>' +
+      '  <div class="filters-row no-print" style="margin-bottom:12px;">' +
+      '    <span style="font-size:12px;font-weight:600;color:var(--text-muted);">Sector:</span>' +
+      '    <div class="segmented" role="group" aria-label="Filtrar Mapa Temporal por Sector">' + sectorButtons + '</div>' +
       '  </div>' +
       '  <div class="gantt-wrap"><table class="gantt-table"><thead><tr><th class="col-person">Interno</th>' + monthHeaders + '</tr></thead>' +
       '  <tbody>' + (rowsHtml || '<tr><td colspan="13" class="empty-state">Sem internos ativos para este ano.</td></tr>') + '</tbody>' +
@@ -693,6 +713,12 @@
     var gNext = container.querySelector('#int-gantt-next');
     if (gPrev) gPrev.addEventListener('click', function () { ui.ganttYear -= 1; rerender(); });
     if (gNext) gNext.addEventListener('click', function () { ui.ganttYear += 1; rerender(); });
+    container.querySelectorAll('[data-gantt-sector]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        ui.ganttSector = btn.getAttribute('data-gantt-sector') || 'ALL';
+        rerender();
+      });
+    });
 
     var expCsv = container.querySelector('#int-export-csv');
     if (expCsv) {
