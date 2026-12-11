@@ -4,6 +4,8 @@
   var App = global.App = global.App || {};
   var D = App.Dates;
 
+  var holidaysYear = D.parseISO(D.todayISO()).getFullYear();
+
   var teamFilters = {
     sector: 'ALL',
     category: 'ALL',
@@ -245,7 +247,6 @@
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
         '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong>' +
-        (m.title === 'Outro(a)' ? ' <span class="badge badge-sector">' + App.escapeHtml(m.title) + '</span>' : '') +
         '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
         '<td><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">' + App.escapeHtml(sMeta.label) + '</span></td>' +
         '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.label) + '</span></td>' +
@@ -254,7 +255,14 @@
         '<td><span class="badge ' + App.escapeHtml(roleCls) + '">' + App.escapeHtml(roleMeta.label) + '</span></td>' +
         '<td class="num">' + D.formatNumberPT(vac.usedDays) + ' / ' + vac.quota + 'd<br><small style="color:var(--primary);">Disp.: ' + D.formatNumberPT(vac.remainingDays) + 'd</small></td>' +
         '<td>' + (m.active === false ? '<span class="badge badge-status-rejeitada">Inativo</span>' : '<span class="badge badge-status-aprovada">Ativo</span>') + '</td>' +
-        (canManage ? '<td><button type="button" class="btn btn-secondary btn-xs" data-edit-member="' + App.escapeHtml(m.id) + '">Editar</button></td>' : '') +
+        (canManage ? (
+          '<td style="white-space:nowrap;">' +
+          '<button type="button" class="btn btn-secondary btn-xs" data-edit-member="' + App.escapeHtml(m.id) + '">Editar</button> ' +
+          (m.id === user.id
+            ? '<button type="button" class="btn btn-danger btn-xs" disabled data-tooltip="Não pode remover o seu próprio utilizador ativo.">Remover</button>'
+            : '<button type="button" class="btn btn-danger btn-xs" data-delete-member="' + App.escapeHtml(m.id) + '">Remover</button>') +
+          '</td>'
+        ) : '') +
         '</tr>'
       );
     }).join('');
@@ -320,17 +328,88 @@
       return '<tr><td><strong>' + App.escapeHtml(s.label) + '</strong></td>' + cells + '</tr>';
     }).join('');
 
-    // Feriados
-    var natHolidays = D.getPortugueseNationalHolidays(year).map(function (h) {
-      return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#fef3c7;color:#92400e;">Nacional PT</span></td><td>—</td></tr>';
+    // Feriados (multi-ano)
+    var baseYear = year;
+    var holidayYearsSet = {};
+    for (var yOff = -2; yOff <= 5; yOff++) {
+      holidayYearsSet[baseYear + yOff] = true;
+    }
+    holidayYearsSet[holidaysYear] = true;
+    var otherCustomCounts = {};
+    (state.settings.customHolidays || []).forEach(function (h) {
+      if (h && h.date && /^\d{4}-\d{2}-\d{2}$/.test(h.date)) {
+        var hy = Number(h.date.slice(0, 4));
+        holidayYearsSet[hy] = true;
+        if (hy !== holidaysYear) {
+          otherCustomCounts[hy] = (otherCustomCounts[hy] || 0) + 1;
+        }
+      }
+    });
+    var holidayYears = Object.keys(holidayYearsSet).map(Number).sort(function (a, b) { return a - b; });
+    var holidayYearOpts = holidayYears.map(function (hy) {
+      return '<option value="' + hy + '"' + (hy === holidaysYear ? ' selected' : '') + '>' + hy + '</option>';
     }).join('');
-    var defMunicipalRows = D.getDefaultMunicipalHolidays(year).map(function (h) {
-      return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#e0f2fe;color:#075985;">Municipal (Lisboa)</span></td><td>—</td></tr>';
+
+    var holidayItems = [];
+    D.getPortugueseNationalHolidays(holidaysYear).forEach(function (h) {
+      holidayItems.push({
+        date: h.date,
+        name: h.name,
+        badgeHtml: '<span class="badge" style="background:#fef3c7;color:#92400e;">Nacional PT</span>',
+        delKey: null
+      });
+    });
+    D.getDefaultMunicipalHolidays(holidaysYear).forEach(function (h) {
+      holidayItems.push({
+        date: h.date,
+        name: h.name,
+        badgeHtml: '<span class="badge" style="background:#e0f2fe;color:#075985;">Municipal (Lisboa)</span>',
+        delKey: null
+      });
+    });
+    (state.settings.customHolidays || []).forEach(function (h) {
+      if (!h) return;
+      if (h.monthDay) {
+        holidayItems.push({
+          date: holidaysYear + '-' + h.monthDay,
+          name: h.name || 'Feriado Local',
+          badgeHtml: '<span class="badge" style="background:#dcfce7;color:#166534;">Personalizado (Anual)</span>',
+          delKey: 'md:' + h.monthDay
+        });
+      } else if (h.date && h.date.slice(0, 4) === String(holidaysYear)) {
+        holidayItems.push({
+          date: h.date,
+          name: h.name || 'Feriado Local',
+          badgeHtml: '<span class="badge" style="background:#e0f2fe;color:#075985;">Personalizado</span>',
+          delKey: 'dt:' + h.date
+        });
+      }
+    });
+    holidayItems.sort(function (a, b) { return a.date.localeCompare(b.date); });
+
+    var holidayRowsHtml = holidayItems.map(function (item) {
+      return (
+        '<tr>' +
+        '<td>' + D.formatDatePT(item.date) + '</td>' +
+        '<td>' + App.escapeHtml(item.name) + '</td>' +
+        '<td>' + item.badgeHtml + '</td>' +
+        '<td>' + (canEdit && item.delKey
+          ? '<button type="button" class="btn btn-danger btn-xs" data-del-holiday-key="' + App.escapeHtml(item.delKey) + '">Remover</button>'
+          : '—') + '</td>' +
+        '</tr>'
+      );
     }).join('');
-    var customRows = (state.settings.customHolidays || []).map(function (h) {
-      return '<tr><td>' + D.formatDatePT(h.date) + '</td><td>' + App.escapeHtml(h.name) + '</td><td><span class="badge" style="background:#e0f2fe;color:#075985;">Municipal / Local</span></td><td>' +
-        (canEdit ? '<button type="button" class="btn btn-danger btn-xs" data-del-holiday="' + App.escapeHtml(h.date) + '">Remover</button>' : '—') + '</td></tr>';
-    }).join('');
+
+    var otherYearsKeys = Object.keys(otherCustomCounts).map(Number).sort(function (a, b) { return a - b; });
+    var otherYearsHtml = otherYearsKeys.length > 0
+      ? '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--text-muted);"><span>Outros anos com feriados personalizados:</span>' +
+        otherYearsKeys.map(function (hy) {
+          return '<button type="button" class="btn btn-secondary btn-xs" data-jump-hol-year="' + hy + '">' + hy + ' (' + otherCustomCounts[hy] + ')</button>';
+        }).join('') +
+        '</div>'
+      : '';
+
+    var defaultHolDate = holidaysYear + '-' + D.todayISO().slice(5, 10);
 
     var isCloud = state.mode === 'cloud';
     var activeThemeMode = App.UI.getTheme ? App.UI.getTheme() : 'light';
@@ -409,9 +488,17 @@
 
       '  <div class="grid-2">' +
       '    <div class="card">' +
-      '      <div class="card-header"><h3 class="card-title"><span class="tip-label" data-tooltip="Feriados nacionais de Portugal (incluindo móveis) e Feriado Municipal de Lisboa (13 de Junho) não descontam dias úteis de férias.">Feriados de Portugal (' + year + ') &amp; Municipais</span></h3></div>' +
-      (canEdit ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><input type="date" id="hol-date" class="input"><input type="text" id="hol-name" class="input" placeholder="Nome (ex.: Feriado Municipal)" style="flex:1;"><button type="button" class="btn btn-secondary btn-sm" id="btn-add-holiday">Adicionar</button></div>' : '') +
-      '      <div class="table-wrap" style="max-height:280px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Data</th><th>Feriado</th><th>Tipo</th><th>Ação</th></tr></thead><tbody>' + defMunicipalRows + customRows + natHolidays + '</tbody></table></div>' +
+      '      <div class="card-header">' +
+      '        <h3 class="card-title"><span class="tip-label" data-tooltip="Feriados nacionais de Portugal (incluindo móveis), Feriado Municipal de Lisboa (13 de Junho) e feriados personalizados por ano ou recorrentes.">Feriados de Portugal (' + holidaysYear + ') &amp; Municipais</span></h3>' +
+      '        <div style="display:flex;align-items:center;gap:4px;">' +
+      '          <button type="button" class="btn btn-secondary btn-xs" id="hol-year-prev" title="Ano anterior" aria-label="Ano anterior">◀</button>' +
+      '          <select id="hol-year-select" class="input-select" aria-label="Selecionar ano dos feriados" style="padding:4px 8px;">' + holidayYearOpts + '</select>' +
+      '          <button type="button" class="btn btn-secondary btn-xs" id="hol-year-next" title="Ano seguinte" aria-label="Ano seguinte">▶</button>' +
+      '        </div>' +
+      '      </div>' +
+      (canEdit ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><input type="date" id="hol-date" class="input" value="' + App.escapeHtml(defaultHolDate) + '" aria-label="Data do feriado"><input type="text" id="hol-name" class="input" placeholder="Nome (ex.: Carnaval, Tolerância de Ponto)" style="flex:1;min-width:160px;"><label class="checkbox-label" data-tooltip="Se marcado, este feriado aplica-se automaticamente a todos os anos futuros e passados."><input type="checkbox" id="hol-recurring"> Repetir todos os anos</label><button type="button" class="btn btn-secondary btn-sm" id="btn-add-holiday">Adicionar</button></div>' : '') +
+      otherYearsHtml +
+      '      <div class="table-wrap" style="max-height:280px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Data</th><th>Feriado</th><th>Tipo</th><th>Ação</th></tr></thead><tbody>' + holidayRowsHtml + '</tbody></table></div>' +
       '    </div>' +
       '    <div class="card">' +
       '      <div class="card-header"><h3 class="card-title"><span class="tip-label" data-tooltip="Exporte um ficheiro JSON completo como cópia de segurança ou para transferir dados entre dispositivos em Modo Local.">Backup &amp; Dados Locais</span></h3></div>' +
@@ -640,9 +727,28 @@
         App.Modals.openMemberModal(btn.getAttribute('data-edit-member'));
       });
     });
+
+    container.querySelectorAll('[data-delete-member]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        var id = btn.getAttribute('data-delete-member');
+        var member = App.Store.getMemberById(id);
+        if (!member) return;
+        var absCount = App.Store.getState().absences.filter(function (a) { return a.memberId === id; }).length;
+        var msg = 'Tem a certeza que pretende remover permanentemente "' + App.formatMemberName(member) + '" da equipa?' +
+          (absCount > 0 ? '\n\nSerão também eliminados ' + absCount + ' registo(s) de ausência associados.' : '') +
+          '\n\n(Se pretende apenas preservar o histórico, edite e desmarque "Membro ativo".)';
+        if (!global.confirm(msg)) return;
+        try {
+          await App.Store.deleteMember(id);
+          App.UI.toast('Elemento removido da equipa.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    });
   }
 
-  function bindSettings(container) {
+  function bindSettings(container, rerender) {
     container.querySelectorAll('[data-select-mode]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var mode = btn.getAttribute('data-select-mode');
@@ -688,31 +794,66 @@
       });
     });
 
+    var holPrev = container.querySelector('#hol-year-prev');
+    var holNext = container.querySelector('#hol-year-next');
+    var holSel = container.querySelector('#hol-year-select');
+    if (holPrev) holPrev.addEventListener('click', function () { holidaysYear -= 1; rerender(); });
+    if (holNext) holNext.addEventListener('click', function () { holidaysYear += 1; rerender(); });
+    if (holSel) holSel.addEventListener('change', function () { holidaysYear = Number(holSel.value); rerender(); });
+
+    container.querySelectorAll('[data-jump-hol-year]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        holidaysYear = Number(btn.getAttribute('data-jump-hol-year'));
+        rerender();
+      });
+    });
+
     var addHol = container.querySelector('#btn-add-holiday');
     if (addHol) {
       addHol.addEventListener('click', async function () {
         var dateEl = container.querySelector('#hol-date');
         var nameEl = container.querySelector('#hol-name');
-        if (!dateEl.value || !nameEl.value.trim()) {
+        var recEl = container.querySelector('#hol-recurring');
+        var iso = dateEl ? dateEl.value : '';
+        if (!iso && dateEl && dateEl.parentNode) {
+          var txtEl = dateEl.parentNode.querySelector('.pt-date-text');
+          if (txtEl && txtEl.value) {
+            iso = D.parseDatePT(txtEl.value) || '';
+          }
+        }
+        var holName = nameEl ? nameEl.value.trim() : '';
+        if (!iso || !holName) {
           App.UI.toast('Indique a data e o nome do feriado.', 'warning');
           return;
         }
+        var isRecurring = !!(recEl && recEl.checked);
         var current = (App.Store.getState().settings.customHolidays || []).slice();
-        current.push({ date: dateEl.value, name: nameEl.value.trim() });
+        if (isRecurring) {
+          var md = iso.slice(5, 10);
+          current = current.filter(function (h) { return !(h && h.monthDay === md); });
+          current.push({ monthDay: md, name: holName });
+        } else {
+          current = current.filter(function (h) { return !(h && h.date === iso); });
+          current.push({ date: iso, name: holName });
+          holidaysYear = Number(iso.slice(0, 4));
+        }
         try {
           await App.Store.updateSettings({ customHolidays: current });
-          App.UI.toast('Feriado municipal adicionado.', 'success');
+          App.UI.toast(isRecurring ? 'Feriado recorrente adicionado.' : 'Feriado adicionado para ' + holidaysYear + '.', 'success');
         } catch (err) {
           App.UI.toast(err.message, 'error');
         }
       });
     }
 
-    container.querySelectorAll('[data-del-holiday]').forEach(function (btn) {
+    container.querySelectorAll('[data-del-holiday-key]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        var targetDate = btn.getAttribute('data-del-holiday');
+        var key = btn.getAttribute('data-del-holiday-key');
         var next = (App.Store.getState().settings.customHolidays || []).filter(function (h) {
-          return h.date !== targetDate;
+          if (!h) return false;
+          if (key.indexOf('md:') === 0) return h.monthDay !== key.slice(3);
+          if (key.indexOf('dt:') === 0) return h.date !== key.slice(3);
+          return true;
         });
         try {
           await App.Store.updateSettings({ customHolidays: next });

@@ -1042,7 +1042,7 @@
         : 'Permanente';
       return [
         safePdfText(App.formatMemberName(m)),
-        safePdfText(m.title || 'Outro(a)'),
+        safePdfText(m.title || '-'),
         safePdfText(m.email || '-'),
         safePdfText(m.sector),
         safePdfText(m.category),

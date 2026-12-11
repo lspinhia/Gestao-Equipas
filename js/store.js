@@ -339,6 +339,37 @@
     return record;
   }
 
+  async function deleteMember(id) {
+    if (!Permissions.canManageTeam()) {
+      throw new Error('Apenas o Coordenador pode remover elementos da equipa.');
+    }
+    var target = state.members.find(function (m) { return m.id === id; });
+    if (!target) {
+      throw new Error('Elemento não encontrado.');
+    }
+    if (id === getCurrentUser().id) {
+      throw new Error('Não pode remover o seu próprio utilizador ativo.');
+    }
+    if (target.role === 'coordenador') {
+      var otherCoord = state.members.some(function (m) {
+        return m.id !== id && m.active !== false && m.role === 'coordenador';
+      });
+      if (!otherCoord) {
+        throw new Error('Não é possível remover o único Coordenador ativo.');
+      }
+    }
+    if (state.mode === 'cloud') {
+      await App.Cloud.deleteMember(id);
+    }
+    state.members = state.members.filter(function (m) { return m.id !== id; });
+    state.absences = state.absences.filter(function (a) { return a.memberId !== id; });
+    if (state.demoUserId === id) {
+      state.demoUserId = (state.members[0] && state.members[0].id) || null;
+    }
+    saveLocal();
+    notify();
+  }
+
   async function importTeamMembers(items) {
     if (!Permissions.canManageTeam()) {
       throw new Error('Apenas o Coordenador pode importar membros para a equipa.');
@@ -444,7 +475,7 @@
     var record = normalizeMember({
       id: payload.id || App.uuid(),
       userId: payload.userId || null,
-      title: payload.title || 'Outro(a)',
+      title: payload.title != null ? String(payload.title).trim() : '',
       name: payload.name.trim(),
       email: (payload.email || '').trim().toLowerCase(),
       sector: payload.sector,
@@ -465,6 +496,37 @@
     saveLocal();
     notify();
     return record;
+  }
+
+  async function deleteMember(id) {
+    if (!Permissions.canManageTeam()) {
+      throw new Error('Apenas o Coordenador pode remover elementos da equipa.');
+    }
+    var target = state.members.find(function (m) { return m.id === id; });
+    if (!target) {
+      throw new Error('Elemento não encontrado.');
+    }
+    if (id === getCurrentUser().id) {
+      throw new Error('Não pode remover o seu próprio utilizador ativo.');
+    }
+    if (target.role === 'coordenador') {
+      var otherCoord = state.members.some(function (m) {
+        return m.id !== id && m.active !== false && m.role === 'coordenador';
+      });
+      if (!otherCoord) {
+        throw new Error('Não é possível remover o único Coordenador ativo.');
+      }
+    }
+    if (state.mode === 'cloud') {
+      await App.Cloud.deleteMember(id);
+    }
+    state.members = state.members.filter(function (m) { return m.id !== id; });
+    state.absences = state.absences.filter(function (a) { return a.memberId !== id; });
+    if (state.demoUserId === id) {
+      state.demoUserId = (state.members[0] && state.members[0].id) || null;
+    }
+    saveLocal();
+    notify();
   }
 
   async function importTeamMembers(items) {
@@ -1196,6 +1258,7 @@
     decideAbsence: decideAbsence,
     deleteAbsence: deleteAbsence,
     saveMember: saveMember,
+    deleteMember: deleteMember,
     importTeamMembers: importTeamMembers,
     saveCoverageRule: saveCoverageRule,
     updateSettings: updateSettings,

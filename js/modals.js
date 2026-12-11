@@ -300,12 +300,33 @@
       '</form>'
     );
 
-    var footerHtml = '<div></div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="mem-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="mem-save">Guardar Membro</button></div>';
+    var canDeleteMember = !isNew && App.Store.Permissions.canManageTeam() && existing.id !== App.Store.getCurrentUser().id;
+    var leftFooter = canDeleteMember
+      ? '<button type="button" class="btn btn-danger btn-sm" id="mem-delete">Remover Membro</button>'
+      : '';
+    var footerHtml = '<div>' + leftFooter + '</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="mem-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="mem-save">Guardar Membro</button></div>';
 
     openModalHtml(isNew ? 'Adicionar Membro' : 'Editar Membro', bodyHtml, footerHtml);
 
     var root = getRoot();
     root.querySelector('#mem-cancel').addEventListener('click', closeModal);
+    var delMemberBtn = root.querySelector('#mem-delete');
+    if (delMemberBtn) {
+      delMemberBtn.addEventListener('click', async function () {
+        var absCount = App.Store.getState().absences.filter(function (a) { return a.memberId === existing.id; }).length;
+        var msg = 'Tem a certeza que pretende remover permanentemente "' + App.formatMemberName(existing) + '" da equipa?' +
+          (absCount > 0 ? '\n\nSerão também eliminados ' + absCount + ' registo(s) de ausência associados.' : '') +
+          '\n\n(Se pretende apenas preservar o histórico, desmarque "Membro ativo".)';
+        if (!global.confirm(msg)) return;
+        try {
+          await App.Store.deleteMember(existing.id);
+          closeModal();
+          App.UI.toast('Elemento removido da equipa.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
     root.querySelector('#mem-save').addEventListener('click', async function () {
       try {
         await App.Store.saveMember({
