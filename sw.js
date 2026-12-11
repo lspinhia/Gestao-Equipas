@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'gestao-pessoas-v13';
+var CACHE_NAME = 'gestao-pessoas-v14';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -62,7 +62,7 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req).then(function (response) {
+    fetch(req, { cache: 'no-cache' }).then(function (response) {
       if (response && response.status === 200 && response.type === 'basic') {
         var clone = response.clone();
         caches.open(CACHE_NAME).then(function (cache) {

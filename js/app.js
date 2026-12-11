@@ -450,7 +450,17 @@
       global.location.hostname === 'localhost' ||
       global.location.hostname === '127.0.0.1'
     )) {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
+      var hadController = !!navigator.serviceWorker.controller;
+      var swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (hadController && !swReloading) {
+          swReloading = true;
+          global.location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update().catch(function () {});
+      }).catch(function () {});
     }
   }
 
