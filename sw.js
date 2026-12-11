@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'gestao-pessoas-v10';
+var CACHE_NAME = 'gestao-pessoas-v13';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ var PRECACHE_URLS = [
   './js/charts.js',
   './js/pdf-export.js',
   './js/xlsx-export.js',
+  './js/manual.js',
   './js/views/calendars.js',
   './js/views/analytics.js',
   './js/views/internos.js',

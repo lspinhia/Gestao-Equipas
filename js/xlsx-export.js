@@ -568,18 +568,23 @@
       'Permanência Início',
       'Permanência Fim',
       'Plafond Férias',
-      'Estado'
+      'Estado',
+      'Data Início Internato',
+      'Orientador',
+      'Serviço / Hospital Origem',
+      'Notas Formação'
     ];
     ws.addRow(headers);
     styleHeaderRow(ws, 1);
 
-    var widths = [14, 30, 32, 16, 30, 34, 20, 20, 20, 16, 12];
+    var widths = [14, 30, 32, 16, 30, 34, 20, 20, 20, 16, 12, 22, 28, 30, 34];
     widths.forEach(function (w, idx) {
       ws.getColumn(idx + 1).width = w;
     });
     ws.getColumn(8).numFmt = 'dd/mm/yyyy';
     ws.getColumn(9).numFmt = 'dd/mm/yyyy';
     ws.getColumn(10).numFmt = '0.0';
+    ws.getColumn(12).numFmt = 'dd/mm/yyyy';
 
     var listValidations = [
       { col: 1, formula: 'Listas!$A$2:$A$' + (titles.length + 1) },
@@ -624,7 +629,11 @@
       ['Permanência Início', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
       ['Permanência Fim', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
       ['Plafond Férias', 'Não', 'Número (ex.: 22 ou 22,5)', 'Predefinição: 22'],
-      ['Estado', 'Não', 'Ativo ou Inativo', 'Predefinição: Ativo']
+      ['Estado', 'Não', 'Ativo ou Inativo', 'Predefinição: Ativo'],
+      ['Data Início Internato', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Aplicável a Internos (IFE / IFG); deixar vazio nos restantes'],
+      ['Orientador', 'Não', 'Nome ou email de Especialista', 'Aplicável a Internos; deve corresponder a um Especialista da equipa'],
+      ['Serviço / Hospital Origem', 'Não', 'Texto (ex.: ULS Santa Maria)', 'Aplicável a internos externos ou em mobilidade'],
+      ['Notas Formação', 'Não', 'Texto livre', 'Objetivos formativos ou observações de internato']
     ];
     guideRows.forEach(function (gr, idx) {
       var row = wsInfo.addRow(gr);
@@ -640,7 +649,7 @@
     var exTitle = wsInfo.addRow(['Exemplo de linha preenchida (apenas referência — não está na folha Equipa):']);
     wsInfo.mergeCells(exTitle.number, 1, exTitle.number, 4);
     exTitle.getCell(1).font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
-    var exRow = wsInfo.addRow(['Dr.', 'Exemplo Silva', 'exemplo@hospital.pt', '1-D | Especialista | Medicina Interna | Membro | 22 dias | Ativo']);
+    var exRow = wsInfo.addRow(['Dr.', 'Exemplo Silva', 'exemplo@hospital.pt', '1-D | Especialista | Medicina Interna | Membro Clássico | 22 dias | Ativo']);
     wsInfo.mergeCells(exRow.number, 4, exRow.number, 4);
     styleDataRow(exRow, false, []);
 
@@ -692,6 +701,10 @@
         else if (key === 'permanencia fim' || key === 'fim permanencia') candidate.stayEndDate = colNumber;
         else if (key === 'plafond ferias' || key === 'plafond') candidate.vacationQuota = colNumber;
         else if (key === 'estado') candidate.active = colNumber;
+        else if (key === 'data inicio internato' || key === 'inicio internato') candidate.internStartDate = colNumber;
+        else if (key === 'orientador' || key === 'orientador de formacao' || key === 'tutor') candidate.tutor = colNumber;
+        else if (key === 'servico / hospital origem' || key === 'servico/hospital origem' || key === 'servico origem' || key === 'hospital origem' || key === 'origem') candidate.originService = colNumber;
+        else if (key === 'notas formacao' || key === 'notas de formacao') candidate.trainingNotes = colNumber;
       });
       if (candidate.name && candidate.sector) {
         headerRowNum = r;
@@ -739,9 +752,15 @@
     var existingMembers = (App.Store && App.Store.getState) ? App.Store.getState().members : [];
     var existingByEmail = {};
     var existingByName = {};
+    var tutorLookup = {};
     existingMembers.forEach(function (m) {
       if (m.email) existingByEmail[m.email.trim().toLowerCase()] = m;
       if (m.name) existingByName[normalizeTextKey(m.name)] = m;
+      if (m.category === 'Especialista') {
+        if (m.email) tutorLookup[normalizeTextKey(m.email)] = m.id;
+        if (m.name) tutorLookup[normalizeTextKey(m.name)] = m.id;
+        tutorLookup[normalizeTextKey(App.formatMemberName(m))] = m.id;
+      }
     });
 
     var valid = [];
@@ -763,6 +782,10 @@
       var rawEnd = colMap.stayEndDate ? readCellRaw(dataRow.getCell(colMap.stayEndDate)) : '';
       var rawQuota = colMap.vacationQuota ? readCellRaw(dataRow.getCell(colMap.vacationQuota)) : '';
       var rawActive = colMap.active ? String(readCellRaw(dataRow.getCell(colMap.active))).trim() : '';
+      var rawInternStart = colMap.internStartDate ? readCellRaw(dataRow.getCell(colMap.internStartDate)) : '';
+      var rawTutor = colMap.tutor ? String(readCellRaw(dataRow.getCell(colMap.tutor))).trim() : '';
+      var rawOrigin = colMap.originService ? String(readCellRaw(dataRow.getCell(colMap.originService))).trim() : '';
+      var rawNotes = colMap.trainingNotes ? String(readCellRaw(dataRow.getCell(colMap.trainingNotes))).trim() : '';
 
       var isBlank = !rawTitle && !rawName && !rawEmail && !rawSector && !rawCategory;
       if (isBlank) continue;
@@ -817,6 +840,9 @@
         rowErrors.push('Fim da permanência anterior ao início');
       }
 
+      var internStartRes = colMap.internStartDate ? parseFlexibleDate(rawInternStart) : { ok: true, value: null };
+      if (!internStartRes.ok) rowErrors.push('Início internato: ' + internStartRes.error);
+
       var quota = 22;
       if (rawQuota !== '' && rawQuota !== null && rawQuota !== undefined) {
         var qNum = Number(String(rawQuota).replace(',', '.'));
@@ -840,6 +866,8 @@
       if (action === 'update') updatesCount++;
       else createsCount++;
 
+      var resolvedTutorId = rawTutor ? (tutorLookup[normalizeTextKey(rawTutor)] || null) : null;
+
       valid.push({
         rowNumber: rowIdx,
         action: action,
@@ -855,6 +883,15 @@
         stayStartDate: startRes.value,
         stayEndDate: endRes.value,
         vacationQuota: quota,
+        hasInternStartDate: !!colMap.internStartDate,
+        internStartDate: colMap.internStartDate ? internStartRes.value : undefined,
+        hasTutor: !!colMap.tutor,
+        tutorId: colMap.tutor ? resolvedTutorId : undefined,
+        tutorRaw: rawTutor,
+        hasOriginService: !!colMap.originService,
+        originService: colMap.originService ? rawOrigin : undefined,
+        hasTrainingNotes: !!colMap.trainingNotes,
+        trainingNotes: colMap.trainingNotes ? rawNotes : undefined,
         active: isActive
       });
     }

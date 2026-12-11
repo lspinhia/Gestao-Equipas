@@ -373,93 +373,6 @@
     return record;
   }
 
-  async function deleteMember(id) {
-    if (!Permissions.canManageTeam()) {
-      throw new Error('Apenas o Coordenador pode remover elementos da equipa.');
-    }
-    var target = state.members.find(function (m) { return m.id === id; });
-    if (!target) {
-      throw new Error('Elemento não encontrado.');
-    }
-    if (id === getCurrentUser().id) {
-      throw new Error('Não pode remover o seu próprio utilizador ativo.');
-    }
-    if (target.role === 'coordenador') {
-      var otherCoord = state.members.some(function (m) {
-        return m.id !== id && m.active !== false && m.role === 'coordenador';
-      });
-      if (!otherCoord) {
-        throw new Error('Não é possível remover o único Coordenador ativo.');
-      }
-    }
-    if (state.mode === 'cloud') {
-      await App.Cloud.deleteMember(id);
-    }
-    state.members = state.members.filter(function (m) { return m.id !== id; });
-    state.absences = state.absences.filter(function (a) { return a.memberId !== id; });
-    if (state.demoUserId === id) {
-      state.demoUserId = (state.members[0] && state.members[0].id) || null;
-    }
-    saveLocal();
-    notify();
-  }
-
-  async function importTeamMembers(items) {
-    if (!Permissions.canManageTeam()) {
-      throw new Error('Apenas o Coordenador pode importar membros para a equipa.');
-    }
-    if (!Array.isArray(items) || items.length === 0) {
-      throw new Error('Não existem registos válidos para importar.');
-    }
-
-    var records = items.map(function (payload) {
-      if (!payload.name || !String(payload.name).trim()) {
-        throw new Error('Todos os membros importados devem ter nome.');
-      }
-      var stayStart = payload.stayStartDate ? String(payload.stayStartDate).trim() : null;
-      var stayEnd = payload.stayEndDate ? String(payload.stayEndDate).trim() : null;
-      if (stayStart && stayEnd && stayEnd < stayStart) {
-        throw new Error('Permanência inválida para ' + payload.name + '.');
-      }
-      return normalizeMember({
-        id: payload.id || App.uuid(),
-        userId: payload.userId || null,
-        title: payload.title != null ? String(payload.title).trim() : '',
-        name: String(payload.name).trim(),
-        email: (payload.email || '').trim().toLowerCase(),
-        sector: payload.sector,
-        category: payload.category,
-        specialty: payload.specialty || App.CONFIG.DEFAULT_SPECIALTY,
-        role: payload.role || 'membro',
-        vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
-        stayStartDate: stayStart || null,
-        stayEndDate: stayEnd || null,
-        active: payload.active !== false
-      });
-    });
-
-    if (state.mode === 'cloud') {
-      records = (await App.Cloud.upsertMembers(records)).map(normalizeMember);
-    }
-
-    var added = 0;
-    var updated = 0;
-    records.forEach(function (rec) {
-      var idx = state.members.findIndex(function (m) { return m.id === rec.id; });
-      if (idx >= 0) {
-        state.members[idx] = rec;
-        updated++;
-      } else {
-        state.members.push(rec);
-        added++;
-      }
-    });
-
-    saveLocal();
-    notify();
-    return { added: added, updated: updated, total: records.length };
-  }
-
   async function decideAbsence(id, newStatus, decisionNote) {
     var existing = state.absences.find(function (a) { return a.id === id; });
     if (!existing) throw new Error('Registo não encontrado.');
@@ -870,6 +783,15 @@
       throw new Error('Não existem registos válidos para importar.');
     }
 
+    function normalizeImportKey(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
     var records = items.map(function (payload) {
       if (!payload.name || !String(payload.name).trim()) {
         throw new Error('Todos os membros importados devem ter nome.');
@@ -879,9 +801,10 @@
       if (stayStart && stayEnd && stayEnd < stayStart) {
         throw new Error('Permanência inválida para ' + payload.name + '.');
       }
+      var existing = payload.id ? getMemberById(payload.id) : null;
       return normalizeMember({
         id: payload.id || App.uuid(),
-        userId: payload.userId || null,
+        userId: payload.userId || (existing ? existing.userId : null) || null,
         title: payload.title != null ? String(payload.title).trim() : '',
         name: String(payload.name).trim(),
         email: (payload.email || '').trim().toLowerCase(),
@@ -892,8 +815,37 @@
         vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
         stayStartDate: stayStart || null,
         stayEndDate: stayEnd || null,
+        internYear: existing ? (existing.internYear || '') : '',
+        internStartDate: payload.hasInternStartDate ? (payload.internStartDate || null) : (existing ? (existing.internStartDate || null) : null),
+        tutorId: payload.hasTutor ? (payload.tutorId || null) : (existing ? (existing.tutorId || null) : null),
+        originService: payload.hasOriginService ? String(payload.originService || '').trim() : (existing ? (existing.originService || '') : ''),
+        trainingNotes: payload.hasTrainingNotes ? String(payload.trainingNotes || '').trim() : (existing ? (existing.trainingNotes || '') : ''),
         active: payload.active !== false
       });
+    });
+
+    // Segunda passagem: permite resolver o Orientador quando Especialistas e Internos são importados no mesmo ficheiro
+    var specialistLookup = {};
+    function registerSpecialist(m) {
+      if (!m || m.category !== 'Especialista') return;
+      if (m.email) specialistLookup[normalizeImportKey(m.email)] = m.id;
+      if (m.name) specialistLookup[normalizeImportKey(m.name)] = m.id;
+      specialistLookup[normalizeImportKey(App.formatMemberName(m))] = m.id;
+    }
+    state.members.forEach(registerSpecialist);
+    records.forEach(registerSpecialist);
+
+    records.forEach(function (rec, idx) {
+      var payload = items[idx];
+      if (payload && payload.hasTutor && !rec.tutorId && payload.tutorRaw) {
+        var matchedTutorId = specialistLookup[normalizeImportKey(payload.tutorRaw)];
+        if (matchedTutorId) rec.tutorId = matchedTutorId;
+      }
+    });
+
+    // Garantir que Especialistas são gravados antes de Internos para respeitar a FK tutor_id na Cloud
+    records.sort(function (a, b) {
+      return (a.category === 'Especialista' ? 0 : 1) - (b.category === 'Especialista' ? 0 : 1);
     });
 
     if (state.mode === 'cloud') {

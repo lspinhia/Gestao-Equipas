@@ -8,6 +8,9 @@
     subTab: 'lista', // 'lista' | 'estagios' | 'avaliacoes' | 'mapa'
     ganttYear: D.parseISO(D.todayISO()).getFullYear(),
     ganttSector: 'ALL',
+    listSort: { key: 'name', dir: 'asc' },
+    ganttCollapsed: {},
+    evalCollapsed: {},
     lastEvalAlert: null,
     filters: {
       sector: 'ALL',
@@ -27,12 +30,46 @@
       memberId: 'ALL',
       evaluationType: 'ALL',
       residencyYear: 'ALL',
-      year: 'ALL'
+      year: 'ALL',
+      status: 'ALL' // 'ALL' | 'scheduled' | 'graded'
     }
   };
 
+  function getInternSortValue(m, key) {
+    if (key === 'category') return m.category || '';
+    if (key === 'sector') return m.sector || '';
+    if (key === 'specialty') return m.specialty || App.CONFIG.DEFAULT_SPECIALTY;
+    if (key === 'tutor') {
+      var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
+      return tutor ? (tutor.name || App.formatMemberName(tutor)) : '';
+    }
+    return m.name || App.formatMemberName(m);
+  }
+
+  function groupByConfiguredSector(items, getSectorFn) {
+    var bySec = {};
+    items.forEach(function (item) {
+      var sec = getSectorFn(item) || 'Sem Sector';
+      if (!bySec[sec]) bySec[sec] = [];
+      bySec[sec].push(item);
+    });
+    var groups = [];
+    App.CONFIG.SECTORS.forEach(function (s) {
+      if (bySec[s.id] && bySec[s.id].length > 0) {
+        groups.push({ sectorId: s.id, meta: s, items: bySec[s.id] });
+        delete bySec[s.id];
+      }
+    });
+    Object.keys(bySec).forEach(function (sec) {
+      groups.push({ sectorId: sec, meta: App.getSectorMeta(sec), items: bySec[sec] });
+    });
+    return groups;
+  }
+
   function getFilteredInterns(flt) {
     flt = flt || ui.filters;
+    var sortKey = (ui.listSort && ui.listSort.key) || 'name';
+    var sortDir = (ui.listSort && ui.listSort.dir) === 'desc' ? 'desc' : 'asc';
     return App.Store.getInterns().filter(function (m) {
       if (flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
       if (flt.category !== 'ALL' && m.category !== flt.category) return false;
@@ -45,7 +82,15 @@
       if (flt.status === 'inactive' && m.active !== false) return false;
       return true;
     }).sort(function (a, b) {
-      return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
+      var va = getInternSortValue(a, sortKey);
+      var vb = getInternSortValue(b, sortKey);
+      if (sortKey === 'tutor' && (!va || !vb) && va !== vb) {
+        return va ? -1 : 1;
+      }
+      var cmp = va.localeCompare(vb, 'pt');
+      if (cmp !== 0) return sortDir === 'desc' ? -cmp : cmp;
+      var nameCmp = (a.name || App.formatMemberName(a)).localeCompare((b.name || App.formatMemberName(b)), 'pt');
+      return sortDir === 'desc' && sortKey === 'name' ? -nameCmp : nameCmp;
     });
   }
 
@@ -96,6 +141,11 @@
       if (flt.evaluationType !== 'ALL' && ev.evaluationType !== flt.evaluationType) return false;
       if (flt.residencyYear !== 'ALL' && (ev.residencyYear || '') !== flt.residencyYear) return false;
       if (flt.year !== 'ALL' && (!ev.evaluationDate || ev.evaluationDate.slice(0, 4) !== flt.year)) return false;
+      if (flt.status && flt.status !== 'ALL') {
+        var hasScore = ev.score !== null && ev.score !== undefined && !isNaN(Number(ev.score));
+        if (flt.status === 'scheduled' && hasScore) return false;
+        if (flt.status === 'graded' && !hasScore) return false;
+      }
       return true;
     }).sort(function (a, b) {
       return b.evaluationDate.localeCompare(a.evaluationDate);
@@ -207,8 +257,9 @@
       var canRot = App.Store.Permissions.canManageRotation(m.id);
       var canEval = App.Store.Permissions.canManageEvaluation(m.id);
 
+      var activeRotMeta = activeRot ? (App.CONFIG.ROTATION_TYPES[activeRot.rotationType] || App.CONFIG.ROTATION_TYPES.externo) : null;
       var rotSummaryHtml = activeRot
-        ? '<span class="badge" style="background:' + (activeRot.rotationType === 'externo' ? '#fef3c7' : '#ccfbf1') + ';color:' + (activeRot.rotationType === 'externo' ? '#92400e' : '#0f766e') + ';">Em curso: ' + App.escapeHtml(activeRot.title) + '</span>'
+        ? '<span class="badge" style="background:' + activeRotMeta.bg + ';color:' + activeRotMeta.text + ';">Em curso: ' + App.escapeHtml(activeRot.title) + '</span>'
         : '<span style="color:var(--text-light);font-size:12px;">' + myRots.length + ' estágio(s)</span>';
 
       var evalSummaryHtml = '';
@@ -244,6 +295,14 @@
       );
     }).join('');
 
+    function renderSortTh(key, label) {
+      var active = ui.listSort && ui.listSort.key === key;
+      var dir = active ? ui.listSort.dir : 'asc';
+      var ind = active ? (dir === 'asc' ? '▲' : '▼') : '⇅';
+      var ariaSort = active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none';
+      return '<th class="sortable' + (active ? ' sorted' : '') + '" data-int-sort="' + key + '" tabindex="0" role="button" aria-sort="' + ariaSort + '">' + App.escapeHtml(label) + ' <span class="sort-ind">' + ind + '</span></th>';
+    }
+
     return (
       '<div class="card">' +
       '  <div class="card-header">' +
@@ -263,7 +322,13 @@
       '    <select class="input-select" id="int-flt-status" aria-label="Filtrar por estado">' + statusOpts + '</select>' +
       '    <button type="button" class="btn btn-ghost btn-sm" id="int-flt-reset">Limpar</button>' +
       '  </div>' +
-      '  <div class="table-wrap"><table class="data-table"><thead><tr><th>Interno / Email</th><th>Tipologia / Início Internato</th><th>Sector / Permanência</th><th>Especialidade / Origem</th><th>Orientador</th><th>Estágios / Avaliações</th><th class="num">Férias (' + year + ')</th><th>Ações</th></tr></thead><tbody>' +
+      '  <div class="table-wrap"><table class="data-table"><thead><tr>' +
+      renderSortTh('name', 'Interno / Email') +
+      renderSortTh('category', 'Tipologia / Início Internato') +
+      renderSortTh('sector', 'Sector / Permanência') +
+      renderSortTh('specialty', 'Especialidade / Origem') +
+      renderSortTh('tutor', 'Orientador') +
+      '<th>Estágios / Avaliações</th><th class="num">Férias (' + year + ')</th><th>Ações</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="8" class="empty-state">Sem internos para os critérios selecionados.</td></tr>') +
       '  </tbody></table></div>' +
       '</div>'
@@ -363,8 +428,11 @@
     for (var y = curY - 3; y <= curY + 2; y++) {
       civilYearOpts += '<option value="' + y + '"' + (ui.evalFilters.year === String(y) ? ' selected' : '') + '>' + y + '</option>';
     }
+    var evStatusOpts = '<option value="ALL"' + (ui.evalFilters.status === 'ALL' ? ' selected' : '') + '>Todos os Estados</option>' +
+      '<option value="scheduled"' + (ui.evalFilters.status === 'scheduled' ? ' selected' : '') + '>Agendadas (sem nota)</option>' +
+      '<option value="graded"' + (ui.evalFilters.status === 'graded' ? ' selected' : '') + '>Classificadas</option>';
 
-    var rows = evals.map(function (ev) {
+    function renderEvalRow(ev) {
       var m = App.Store.getMemberById(ev.memberId);
       if (!m) return '';
       var evMeta = App.CONFIG.EVALUATION_TYPES[ev.evaluationType] || App.CONFIG.EVALUATION_TYPES.estagio;
@@ -402,7 +470,50 @@
         '</td>' +
         '</tr>'
       );
-    }).join('');
+    }
+
+    var groupEvalBySector = ui.evalFilters.sector === 'ALL' && evals.length > 0;
+    var rows = '';
+    var toggleAllEvalBtn = '';
+    if (groupEvalBySector) {
+      var evalGroups = groupByConfiguredSector(evals, function (ev) {
+        var m = App.Store.getMemberById(ev.memberId);
+        return m ? m.sector : '';
+      });
+      var allEvalCollapsed = evalGroups.length > 0 && evalGroups.every(function (g) { return !!ui.evalCollapsed[g.sectorId]; });
+      if (evalGroups.length > 0) {
+        toggleAllEvalBtn = '<button type="button" class="btn btn-ghost btn-sm" id="ev-toggle-all" data-all-collapsed="' + (allEvalCollapsed ? '1' : '0') + '">' + (allEvalCollapsed ? 'Expandir todos' : 'Recolher todos') + '</button>';
+      }
+      rows = evalGroups.map(function (g) {
+        var isCollapsed = !!ui.evalCollapsed[g.sectorId];
+        var schedCount = 0;
+        var gradedCount = 0;
+        var sumScore = 0;
+        g.items.forEach(function (ev) {
+          if (ev.score !== null && ev.score !== undefined && !isNaN(Number(ev.score))) {
+            gradedCount += 1;
+            sumScore += Number(ev.score);
+          } else {
+            schedCount += 1;
+          }
+        });
+        var metaParts = [g.items.length + (g.items.length === 1 ? ' avaliação' : ' avaliações')];
+        if (schedCount > 0) metaParts.push('Agendadas: ' + schedCount);
+        if (gradedCount > 0) metaParts.push('Classificadas: ' + gradedCount + ' (Média ' + App.formatScorePT(sumScore / gradedCount) + ' / 20)');
+        var hdr = (
+          '<tr class="sector-group-row" data-eval-toggle="' + App.escapeHtml(g.sectorId) + '" role="button" tabindex="0" aria-expanded="' + (!isCollapsed ? 'true' : 'false') + '">' +
+          '  <td colspan="7">' +
+          '    <span class="sector-group-chevron">' + (isCollapsed ? '▸' : '▾') + '</span> ' +
+          '    <span class="badge" style="background:' + g.meta.bg + ';color:' + g.meta.color + ';">' + App.escapeHtml(g.meta.label) + '</span> ' +
+          '    <span class="sector-group-meta">' + App.escapeHtml(metaParts.join(' · ')) + '</span>' +
+          '  </td>' +
+          '</tr>'
+        );
+        return hdr + (isCollapsed ? '' : g.items.map(renderEvalRow).join(''));
+      }).join('');
+    } else {
+      rows = evals.map(renderEvalRow).join('');
+    }
 
     return (
       '<div class="card">' +
@@ -416,6 +527,8 @@
       '    <select class="input-select" id="ev-flt-type" aria-label="Filtrar avaliações por tipo">' + typeOpts + '</select>' +
       '    <select class="input-select" id="ev-flt-resyear" aria-label="Filtrar por ano do internato">' + resYearOpts + '</select>' +
       '    <select class="input-select" id="ev-flt-year" aria-label="Filtrar por ano civil">' + civilYearOpts + '</select>' +
+      '    <select class="input-select" id="ev-flt-status" aria-label="Filtrar avaliações por estado">' + evStatusOpts + '</select>' +
+      toggleAllEvalBtn +
       '  </div>' +
       '  <div class="table-wrap"><table class="data-table"><thead><tr><th>Interno</th><th>Tipo / Designação</th><th>Ano Internato</th><th>Data</th><th>Júri (até 3)</th><th class="num">Classificação</th><th>Ações</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="7" class="empty-state">Sem avaliações registadas para estes filtros.</td></tr>') +
@@ -462,7 +575,7 @@
     var monthlyIFE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     var monthlyIFG = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-    var rowsHtml = interns.map(function (m) {
+    function renderGanttInternRow(m, secMonthly) {
       var myRots = rotations.filter(function (r) { return r.memberId === m.id; });
       var cMeta = App.getCategoryMeta(m.category);
       var cells = [];
@@ -476,6 +589,7 @@
         if (inStay) {
           if (m.category === 'Interno Formação Específica') monthlyIFE[mo] += 1;
           else if (m.category === 'Interno Formação Geral') monthlyIFG[mo] += 1;
+          if (secMonthly) secMonthly[mo] += 1;
         }
 
         var stayBar = inStay ? '<div class="intern-stay-bar" title="Permanência no sector"></div>' : '';
@@ -493,7 +607,43 @@
         cells.join('') +
         '</tr>'
       );
-    }).join('');
+    }
+
+    var groupGanttBySector = ui.ganttSector === 'ALL' && interns.length > 0;
+    var rowsHtml = '';
+    var toggleAllGanttBtn = '';
+    if (groupGanttBySector) {
+      var ganttGroups = groupByConfiguredSector(interns, function (m) { return m.sector; });
+      var allGanttCollapsed = ganttGroups.length > 0 && ganttGroups.every(function (g) { return !!ui.ganttCollapsed[g.sectorId]; });
+      if (ganttGroups.length > 0) {
+        toggleAllGanttBtn = '<button type="button" class="btn btn-ghost btn-sm" id="int-gantt-toggle-all" data-all-collapsed="' + (allGanttCollapsed ? '1' : '0') + '">' + (allGanttCollapsed ? 'Expandir todos' : 'Recolher todos') + '</button>';
+      }
+      rowsHtml = ganttGroups.map(function (g) {
+        var isCollapsed = !!ui.ganttCollapsed[g.sectorId];
+        var secMonthly = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        var secIFE = g.items.filter(function (m) { return m.category === 'Interno Formação Específica'; }).length;
+        var secIFG = g.items.filter(function (m) { return m.category === 'Interno Formação Geral'; }).length;
+        var innerRows = g.items.map(function (m) {
+          return renderGanttInternRow(m, secMonthly);
+        }).join('');
+        var countLabel = g.items.length + (g.items.length === 1 ? ' interno' : ' internos');
+        var hdr = (
+          '<tr class="sector-group-row" data-gantt-toggle="' + App.escapeHtml(g.sectorId) + '" role="button" tabindex="0" aria-expanded="' + (!isCollapsed ? 'true' : 'false') + '">' +
+          '<td class="col-person">' +
+          '  <span class="sector-group-chevron">' + (isCollapsed ? '▸' : '▾') + '</span> ' +
+          '  <span class="badge" style="background:' + g.meta.bg + ';color:' + g.meta.color + ';">' + App.escapeHtml(g.meta.label) + '</span>' +
+          '  <br><small class="sector-group-meta">' + App.escapeHtml(countLabel + ' · IFE: ' + secIFE + ' · IFG: ' + secIFG) + '</small>' +
+          '</td>' +
+          secMonthly.map(function (v) { return '<td style="text-align:center;">' + v + '</td>'; }).join('') +
+          '</tr>'
+        );
+        return hdr + (isCollapsed ? '' : innerRows);
+      }).join('');
+    } else {
+      rowsHtml = interns.map(function (m) {
+        return renderGanttInternRow(m, null);
+      }).join('');
+    }
 
     var footerIFE = '<tr><td class="col-person"><strong>IFE no serviço</strong></td>' + monthlyIFE.map(function (v) { return '<td style="text-align:center;">' + v + '</td>'; }).join('') + '</tr>';
     var footerIFG = '<tr><td class="col-person"><strong>IFG no serviço</strong></td>' + monthlyIFG.map(function (v) { return '<td style="text-align:center;">' + v + '</td>'; }).join('') + '</tr>';
@@ -510,12 +660,13 @@
       '    <div class="legend-bar">' +
       '      <span class="legend-item"><span class="dot" style="background:var(--primary)"></span> Permanência no Sector</span>' +
       '      <span class="legend-item"><span class="dot" style="background:#d97706"></span> Estágio Externo</span>' +
-      '      <span class="legend-item"><span class="dot" style="background:#0f766e"></span> Estágio Interno</span>' +
+      '      <span class="legend-item"><span class="dot" style="background:#0284c7"></span> Estágio Interno</span>' +
       '    </div>' +
       '  </div>' +
       '  <div class="filters-row no-print" style="margin-bottom:12px;">' +
       '    <span style="font-size:12px;font-weight:600;color:var(--text-muted);">Sector:</span>' +
       '    <div class="segmented" role="group" aria-label="Filtrar Mapa Temporal por Sector">' + sectorButtons + '</div>' +
+      toggleAllGanttBtn +
       '  </div>' +
       '  <div class="gantt-wrap"><table class="gantt-table"><thead><tr><th class="col-person">Interno</th>' + monthHeaders + '</tr></thead>' +
       '  <tbody>' + (rowsHtml || '<tr><td colspan="13" class="empty-state">Sem internos ativos para este ano.</td></tr>') + '</tbody>' +
@@ -606,6 +757,26 @@
     if (fltReset) fltReset.addEventListener('click', function () {
       ui.filters = { sector: 'ALL', category: 'ALL', startYear: 'ALL', tutorId: 'ALL', status: 'active' };
       rerender();
+    });
+
+    container.querySelectorAll('[data-int-sort]').forEach(function (th) {
+      function toggleSort() {
+        var key = th.getAttribute('data-int-sort');
+        if (!key) return;
+        if (ui.listSort && ui.listSort.key === key) {
+          ui.listSort.dir = ui.listSort.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+          ui.listSort = { key: key, dir: 'asc' };
+        }
+        rerender();
+      }
+      th.addEventListener('click', toggleSort);
+      th.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleSort();
+        }
+      });
     });
 
     var addInternBtn = container.querySelector('#btn-add-intern');
@@ -703,11 +874,40 @@
     var eTyp = container.querySelector('#ev-flt-type');
     var eResYr = container.querySelector('#ev-flt-resyear');
     var eYr = container.querySelector('#ev-flt-year');
+    var eSt = container.querySelector('#ev-flt-status');
     if (eSec) eSec.addEventListener('change', function () { ui.evalFilters.sector = eSec.value; rerender(); });
     if (eMem) eMem.addEventListener('change', function () { ui.evalFilters.memberId = eMem.value; rerender(); });
     if (eTyp) eTyp.addEventListener('change', function () { ui.evalFilters.evaluationType = eTyp.value; rerender(); });
     if (eResYr) eResYr.addEventListener('change', function () { ui.evalFilters.residencyYear = eResYr.value; rerender(); });
     if (eYr) eYr.addEventListener('change', function () { ui.evalFilters.year = eYr.value; rerender(); });
+    if (eSt) eSt.addEventListener('change', function () { ui.evalFilters.status = eSt.value; rerender(); });
+
+    container.querySelectorAll('[data-eval-toggle]').forEach(function (row) {
+      function toggleEvalGroup() {
+        var sec = row.getAttribute('data-eval-toggle');
+        if (!sec) return;
+        ui.evalCollapsed[sec] = !ui.evalCollapsed[sec];
+        rerender();
+      }
+      row.addEventListener('click', toggleEvalGroup);
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleEvalGroup();
+        }
+      });
+    });
+
+    var evToggleAll = container.querySelector('#ev-toggle-all');
+    if (evToggleAll) {
+      evToggleAll.addEventListener('click', function () {
+        var expandAll = evToggleAll.getAttribute('data-all-collapsed') === '1';
+        container.querySelectorAll('[data-eval-toggle]').forEach(function (row) {
+          ui.evalCollapsed[row.getAttribute('data-eval-toggle')] = !expandAll;
+        });
+        rerender();
+      });
+    }
 
     var gPrev = container.querySelector('#int-gantt-prev');
     var gNext = container.querySelector('#int-gantt-next');
@@ -719,6 +919,33 @@
         rerender();
       });
     });
+
+    container.querySelectorAll('[data-gantt-toggle]').forEach(function (row) {
+      function toggleGanttGroup() {
+        var sec = row.getAttribute('data-gantt-toggle');
+        if (!sec) return;
+        ui.ganttCollapsed[sec] = !ui.ganttCollapsed[sec];
+        rerender();
+      }
+      row.addEventListener('click', toggleGanttGroup);
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleGanttGroup();
+        }
+      });
+    });
+
+    var gToggleAll = container.querySelector('#int-gantt-toggle-all');
+    if (gToggleAll) {
+      gToggleAll.addEventListener('click', function () {
+        var expandAll = gToggleAll.getAttribute('data-all-collapsed') === '1';
+        container.querySelectorAll('[data-gantt-toggle]').forEach(function (row) {
+          ui.ganttCollapsed[row.getAttribute('data-gantt-toggle')] = !expandAll;
+        });
+        rerender();
+      });
+    }
 
     var expCsv = container.querySelector('#int-export-csv');
     if (expCsv) {

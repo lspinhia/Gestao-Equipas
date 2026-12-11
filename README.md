@@ -7,16 +7,20 @@ Aplicação web e desktop autónoma (HTML5 + CSS3 + JavaScript vanilla, sem buil
 - **Sectores:** `1-D`, `2-A`, `2-C`, `UCIMI`, `Coordenação`
 - **Categorias:** `Especialista`, `Interno Formação Específica`, `Interno Formação Geral`, `Outro`
 - **Razões de Ausência:** `Férias`, `Folgas`, `Baixa/Atestado`, `Descanso compensatório`, `Estágio`, `Licença`, `Outro`
-- **5 Vistas de Calendário:**
+- **6 Vistas de Calendário:**
   1. **Anual:** Mapa de calor 12 meses + Linha temporal (Gantt por pessoa)
   2. **Mensal:** Grelha Seg–Dom com feriados de Portugal e indicadores de cobertura
-  3. **Semanal:** Matriz Pessoas × Dias (agrupável por Sector ou Categoria) com resumo diário de presentes por categoria
-  4. **Diário:** Presentes vs Ausentes agrupados por Categoria (incluindo meios-dias Manhã/Tarde) e matriz Sector × Categoria
-  5. **Lista:** Tabela pesquisável, ordenável, com exportação CSV/Excel e impressão PDF
+  3. **Mensal (Resumo):** Matriz numérica com dias em colunas e presenças/ausências por categoria e total (destaque de cobertura por categoria e total)
+  4. **Semanal:** Matriz Pessoas × Dias (agrupável por Sector ou Categoria) com resumo diário de presentes por categoria
+  5. **Diário:** Presentes vs Ausentes agrupados por Categoria (incluindo meios-dias Manhã/Tarde) e matriz Sector × Categoria
+  6. **Lista:** Tabela pesquisável, ordenável, com exportação CSV/XLSX e PDF desenhado para leitura
+- **Gestão de Internos (IFE e IFG):** Lista com ordenação por coluna, Estágios Externos/Internos (externos sincronizados nos Calendários), Avaliações (agendamento apenas com Data e Ano de Internato obrigatórios + alertas de conflito de data/júri + filtro de estado) e Mapa Temporal (Gantt) com filtro e grupos colapsáveis por Sector
 - **Análises:** Por Período, Por Sector, Por Categoria e Por Pessoa (com Plafond Anual de Férias)
-- **Feriados Nacionais de Portugal** calculados automaticamente (incluindo Sexta-Feira Santa, Páscoa e Corpo de Deus) + feriado municipal de Lisboa (13 de Junho) + feriados locais configuráveis
+- **Aparência e Documentação:** Modo Claro/Escuro, paletas de cores, fontes configuráveis e Manual de Utilização interativo no separador **Acerca** (com download em PDF)
+- **Feriados Nacionais de Portugal** calculados automaticamente (incluindo Sexta-Feira Santa, Páscoa e Corpo de Deus) + feriado municipal de Lisboa (13 de Junho) + gestão multi-ano de feriados personalizados/recorrentes
 - **Alertas de Cobertura Mínima** configuráveis por Sector e Categoria
-- **Acessos Diferenciados (4 Perfis):** `Coordenador`, `Gestor de Sector`, `Membro`, `Consulta`
+- **Acessos Diferenciados (5 Perfis):** `Coordenador`, `Gestor de Sector`, `Membro Plus`, `Membro Clássico`, `Consulta`
+- **Importação/Exportação Equipa:** Modelo XLSX de 15 colunas (com colunas opcionais de Internos, `UCIMI` e resolução automática de orientadores) + PDF/XLSX/CSV
 
 ---
 

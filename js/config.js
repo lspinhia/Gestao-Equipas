@@ -82,9 +82,9 @@
         id: 'interno',
         label: 'Estágio Interno (no sector, sem ausência)',
         short: 'Interno',
-        color: '#0f766e',
-        bg: '#ccfbf1',
-        text: '#0f766e'
+        color: '#0284c7',
+        bg: '#e0f2fe',
+        text: '#075985'
       }
     },
 

@@ -6,7 +6,7 @@
   var currentRoute = 'calendarios';
 
   var ROUTE_META = {
-    calendarios: { title: 'Calendários', subtitle: 'Anual, Mensal, Semanal, Diário e Lista de Ausências' },
+    calendarios: { title: 'Calendários', subtitle: 'Anual, Mensal, Mensal (Resumo), Semanal, Diário e Lista de Ausências' },
     aprovacoes: { title: 'Aprovações & Pedidos', subtitle: 'Gestão de pedidos pendentes e impacto na cobertura' },
     analises: { title: 'Análises', subtitle: 'Indicadores por Período, Sector, Categoria e Pessoa' },
     internos: { title: 'Internos', subtitle: 'Gestão de internos (IFE/IFG), orientadores, estágios e mapa temporal' },

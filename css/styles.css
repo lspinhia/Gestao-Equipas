@@ -1486,8 +1486,47 @@ textarea {
   user-select: none;
 }
 
-.data-table th.sortable:hover {
+.data-table th.sortable:hover,
+.data-table th.sortable.sorted {
   color: var(--primary);
+}
+
+.sort-ind {
+  font-size: 10px;
+  opacity: 0.78;
+  margin-left: 3px;
+}
+
+.sector-group-row {
+  cursor: pointer;
+  user-select: none;
+}
+
+.sector-group-row td,
+.gantt-table .sector-group-row td.col-person {
+  background: var(--surface-muted) !important;
+  font-weight: 700;
+  color: var(--text-strong);
+  border-top: 2px solid var(--border-strong);
+}
+
+.sector-group-row:hover td,
+.gantt-table .sector-group-row:hover td.col-person {
+  background: var(--ghost-hover) !important;
+}
+
+.sector-group-chevron {
+  display: inline-block;
+  width: 14px;
+  font-size: 12px;
+  color: var(--primary);
+}
+
+.sector-group-meta {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: 4px;
 }
 
 .data-table tbody tr:hover {
@@ -2235,7 +2274,7 @@ textarea {
 }
 
 .intern-rot-int {
-  background: #0f766e;
+  background: #0284c7;
   color: #ffffff;
   border: none;
 }
@@ -2249,6 +2288,28 @@ textarea {
   color: var(--text-light);
   font-size: 12px;
   text-align: center;
+}
+
+/* Manual de Utilização */
+.manual-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manual-section {
+  scroll-margin-top: 76px;
+}
+
+.manual-callout {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--text);
+  border-left: 3px solid var(--primary);
+  font-size: 12.8px;
+  line-height: 1.5;
 }
 
 /* Impressão / Exportação PDF */

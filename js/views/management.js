@@ -5,6 +5,7 @@
   var D = App.Dates;
 
   var holidaysYear = D.parseISO(D.todayISO()).getFullYear();
+  var aboutSubTab = 'resumo'; // 'resumo' | 'manual'
 
   var teamFilters = {
     sector: 'ALL',
@@ -527,8 +528,30 @@
       );
     }).join('');
 
+    var sectorNames = (App.CONFIG.SECTORS || []).map(function (s) { return s.label; }).join(', ');
+
+    var topToolbar = (
+      '<div class="toolbar-card no-print">' +
+      '  <div class="toolbar-row">' +
+      '    <div class="segmented">' +
+      '      <button type="button" class="segmented-btn' + (aboutSubTab === 'resumo' ? ' active' : '') + '" data-about-tab="resumo">Resumo &amp; Sobre</button>' +
+      '      <button type="button" class="segmented-btn' + (aboutSubTab === 'manual' ? ' active' : '') + '" data-about-tab="manual">Manual de Utilização</button>' +
+      '    </div>' +
+      '    <div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      (aboutSubTab === 'resumo' ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-open-manual">Abrir Manual</button>' : '') +
+      '      <button type="button" class="btn btn-primary btn-sm" id="btn-download-manual-pdf">Descarregar Manual (PDF)</button>' +
+      '    </div>' +
+      '  </div>' +
+      '</div>'
+    );
+
+    if (aboutSubTab === 'manual' && App.Manual && App.Manual.renderHtml) {
+      return '<div class="stack-md">' + topToolbar + App.Manual.renderHtml() + '</div>';
+    }
+
     return (
       '<div class="stack-md">' +
+      topToolbar +
       '  <div class="card">' +
       '    <div class="about-hero">' +
       '      <img src="icons/icon-192.png" alt="Gestão de Pessoas" class="about-hero-icon">' +
@@ -539,7 +562,7 @@
       '          <span class="badge ' + (isCloud ? 'badge-status-aprovada' : 'badge-status-pendente') + '">' + (isCloud ? 'Cloud Sincronizada' : 'Modo Local') + '</span>' +
       '        </div>' +
       '        <p style="margin:6px 0 0;color:var(--text-muted);font-size:13.5px;line-height:1.5;">' +
-      '          Aplicação autónoma de gestão de presenças, ausências, aprovações, cobertura mínima e análises de equipa por sector, categoria profissional e especialidade.' +
+      '          Aplicação autónoma de gestão de presenças, ausências, aprovações, cobertura mínima, gestão de internos (IFE/IFG) e análises de equipa nos sectores ' + App.escapeHtml(sectorNames) + '.' +
       '        </p>' +
       '      </div>' +
       '    </div>' +
@@ -549,12 +572,12 @@
       '    <div class="card">' +
       '      <div class="card-header"><h3 class="card-title">Funcionalidades Principais</h3></div>' +
       '      <ul class="about-list">' +
-      '        <li><strong>5 Vistas de Calendário:</strong> Anual (mapa de calor + Gantt), Mensal, Semanal, Diário (incluindo meios-dias Manhã/Tarde) e Lista pesquisável.</li>' +
+      '        <li><strong>6 Vistas de Calendário:</strong> Anual, Mensal, Mensal (Resumo com alertas por categoria e total), Semanal, Diário (Manhã/Tarde) e Lista pesquisável.</li>' +
       '        <li><strong>Aprovações com Impacto:</strong> Fluxo de pedidos pendentes com simulação automática de alertas de cobertura mínima antes de aprovar.</li>' +
+      '        <li><strong>Gestão de Internos (IFE/IFG):</strong> Estágios externos sincronizados nos Calendários, Avaliações com agendamento e alertas de conflito de data/júri, e Mapa Temporal (Gantt) filtrável por sector.</li>' +
       '        <li><strong>Análises &amp; Plafond de Férias:</strong> Indicadores por Período, Sector, Categoria e Pessoa com cálculo automático de dias úteis disponíveis.</li>' +
-      '        <li><strong>Equipa &amp; Importação XLSX:</strong> Gestão por sector, categoria, especialidade e permanência temporária; descarregue o Modelo XLSX, preencha e importe em lote sem duplicados.</li>' +
-      '        <li><strong>Feriados Automáticos:</strong> Feriados nacionais de Portugal (incluindo Páscoa, Sexta-Feira Santa e Corpo de Deus) e Feriado Municipal de Lisboa (13 de Junho), além de feriados locais configuráveis.</li>' +
-      '        <li><strong>Exportações Completas:</strong> Relatórios em CSV, Excel (XLSX) e PDF prontos a imprimir.</li>' +
+      '        <li><strong>Equipa &amp; Importação XLSX:</strong> Gestão por sector (' + App.escapeHtml(sectorNames) + '), categoria, especialidade e permanência temporária; descarregue o Modelo XLSX, preencha e importe em lote sem duplicados.</li>' +
+      '        <li><strong>Feriados Automáticos &amp; Exportações:</strong> Feriados nacionais PT, Municipal de Lisboa (13/06) e multi-ano configuráveis; relatórios em CSV, Excel (XLSX) e PDF desenhados para impressão.</li>' +
       '      </ul>' +
       '    </div>' +
 
@@ -586,7 +609,43 @@
     );
   }
 
-  function bindAbout() {}
+  function bindAbout(container, rerender) {
+    container.querySelectorAll('[data-about-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        aboutSubTab = btn.getAttribute('data-about-tab') || 'resumo';
+        rerender();
+      });
+    });
+
+    var openManualBtn = container.querySelector('#btn-open-manual');
+    if (openManualBtn) {
+      openManualBtn.addEventListener('click', function () {
+        aboutSubTab = 'manual';
+        rerender();
+      });
+    }
+
+    container.querySelectorAll('#btn-download-manual-pdf').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        try {
+          App.Manual.exportManualPDF();
+          App.UI.toast('Manual de utilização em PDF descarregado.', 'success');
+        } catch (err) {
+          App.UI.toast('Erro ao gerar Manual PDF: ' + err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-manual-jump]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var targetId = btn.getAttribute('data-manual-jump');
+        var el = targetId ? document.getElementById(targetId) : null;
+        if (el && el.scrollIntoView) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+  }
 
   function bindApprovals(container) {
     var newBtn = container.querySelector('#btn-member-new-abs');
