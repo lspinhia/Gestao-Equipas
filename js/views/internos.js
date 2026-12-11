@@ -7,6 +7,7 @@
   var ui = {
     subTab: 'lista', // 'lista' | 'estagios' | 'avaliacoes' | 'mapa'
     ganttYear: D.parseISO(D.todayISO()).getFullYear(),
+    lastEvalAlert: null,
     filters: {
       sector: 'ALL',
       category: 'ALL',
@@ -192,8 +193,10 @@
       var myRots = allRotations.filter(function (r) { return r.memberId === m.id; });
       var activeRot = myRots.find(function (r) { return r.startDate <= today && r.endDate >= today; });
       var myEvals = allEvaluations.filter(function (ev) { return ev.memberId === m.id; });
-      var avgScore = myEvals.length > 0
-        ? App.formatScorePT(myEvals.reduce(function (acc, ev) { return acc + Number(ev.score); }, 0) / myEvals.length)
+      var gradedEvals = myEvals.filter(function (ev) { return ev.score !== null && ev.score !== undefined && !isNaN(Number(ev.score)); });
+      var scheduledCount = myEvals.length - gradedEvals.length;
+      var avgScore = gradedEvals.length > 0
+        ? App.formatScorePT(gradedEvals.reduce(function (acc, ev) { return acc + Number(ev.score); }, 0) / gradedEvals.length)
         : null;
       var stayLabel = 'Permanente';
       if (m.stayStartDate || m.stayEndDate) {
@@ -207,9 +210,16 @@
         ? '<span class="badge" style="background:' + (activeRot.rotationType === 'externo' ? '#fef3c7' : '#ccfbf1') + ';color:' + (activeRot.rotationType === 'externo' ? '#92400e' : '#0f766e') + ';">Em curso: ' + App.escapeHtml(activeRot.title) + '</span>'
         : '<span style="color:var(--text-light);font-size:12px;">' + myRots.length + ' estágio(s)</span>';
 
-      var evalSummaryHtml = myEvals.length > 0
-        ? '<br><small style="color:var(--text-muted);">Avaliações: ' + myEvals.length + ' (Média ' + App.escapeHtml(avgScore) + ')</small>'
-        : '';
+      var evalSummaryHtml = '';
+      if (myEvals.length > 0) {
+        if (gradedEvals.length === 0) {
+          evalSummaryHtml = '<br><small style="color:var(--text-muted);">Avaliações: ' + myEvals.length + (myEvals.length === 1 ? ' (Agendada)' : ' (Agendadas)') + '</small>';
+        } else if (scheduledCount > 0) {
+          evalSummaryHtml = '<br><small style="color:var(--text-muted);">Avaliações: ' + myEvals.length + ' · ' + scheduledCount + ' agendada(s) · Média ' + App.escapeHtml(avgScore) + '</small>';
+        } else {
+          evalSummaryHtml = '<br><small style="color:var(--text-muted);">Avaliações: ' + myEvals.length + ' (Média ' + App.escapeHtml(avgScore) + ')</small>';
+        }
+      }
 
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
@@ -361,6 +371,21 @@
       var canEdit = App.Store.Permissions.canManageEvaluation(ev.memberId);
       var rot = ev.rotationId ? App.Store.getState().internRotations.find(function (r) { return r.id === ev.rotationId; }) : null;
       var desc = ev.subject || (rot ? rot.title : '');
+      var conflicts = App.Store.getEvaluationConflicts(ev);
+      var dateConflictBadge = '';
+      if (conflicts.hasJuryConflict) {
+        var juryTip = 'Júri em comum (' + conflicts.sharedJuryNames.join(', ') + ') no mesmo dia com: ' +
+          conflicts.juryConflicts.map(function (c) { return c.internName; }).join(', ');
+        dateConflictBadge = '<br><span class="badge" style="margin-top:3px;background:var(--danger-soft);color:var(--banner-danger-text);" data-tooltip="' + App.escapeHtml(juryTip) + '">Júri em comum</span>';
+      } else if (conflicts.hasSameDay) {
+        var sameDayTip = 'Outras avaliações em ' + D.formatDatePT(ev.evaluationDate) + ': ' +
+          conflicts.sameDayEvaluations.map(function (c) { return c.internName; }).join(', ');
+        dateConflictBadge = '<br><span class="badge" style="margin-top:3px;background:var(--warning-soft);color:var(--banner-warn-text);" data-tooltip="' + App.escapeHtml(sameDayTip) + '">+' + conflicts.sameDayEvaluations.length + ' neste dia</span>';
+      }
+      var hasScore = ev.score !== null && ev.score !== undefined && !isNaN(Number(ev.score));
+      var scoreCell = hasScore
+        ? '<strong style="font-size:14px;color:var(--primary);">' + App.escapeHtml(App.formatScorePT(ev.score)) + '</strong> <small style="color:var(--text-light);">/ 20</small>'
+        : '<span class="badge" style="background:var(--warning-soft);color:var(--banner-warn-text);">Agendada</span>';
 
       return (
         '<tr>' +
@@ -368,9 +393,9 @@
         '<td><span class="badge" style="background:' + evMeta.bg + ';color:' + evMeta.text + ';">' + App.escapeHtml(evMeta.label) + '</span>' +
         (desc ? '<br><small style="color:var(--text-muted);">' + App.escapeHtml(desc) + '</small>' : '') + '</td>' +
         '<td>' + (ev.residencyYear ? '<span class="badge badge-sector">' + App.escapeHtml(ev.residencyYear) + '</span>' : '<span style="color:var(--text-light);">—</span>') + '</td>' +
-        '<td>' + D.formatDatePT(ev.evaluationDate) + '</td>' +
+        '<td>' + D.formatDatePT(ev.evaluationDate) + dateConflictBadge + '</td>' +
         '<td>' + (jury.length ? jury.map(function (j, idx) { return '<div>' + (idx + 1) + '. ' + App.escapeHtml(j) + '</div>'; }).join('') : '<span style="color:var(--text-light);">—</span>') + '</td>' +
-        '<td class="num"><strong style="font-size:14px;color:var(--primary);">' + App.escapeHtml(App.formatScorePT(ev.score)) + '</strong> <small style="color:var(--text-light);">/ 20</small></td>' +
+        '<td class="num">' + scoreCell + '</td>' +
         '<td style="white-space:nowrap;">' +
         (canEdit ? '<button type="button" class="btn btn-secondary btn-xs" data-edit-eval="' + App.escapeHtml(ev.id) + '">Editar</button> <button type="button" class="btn btn-danger btn-xs" data-del-eval="' + App.escapeHtml(ev.id) + '">Eliminar</button>' : '—') +
         '</td>' +
@@ -507,10 +532,39 @@
     else if (ui.subTab === 'avaliacoes') body = renderEvaluationsTab();
     else body = renderGanttTab();
 
-    return '<div class="stack-md">' + renderKPIs() + tabBar + body + '</div>';
+    var alertHtml = '';
+    if (ui.lastEvalAlert) {
+      var alertCls = ui.lastEvalAlert.level === 'danger' ? 'banner-danger' : 'banner-warning';
+      alertHtml = (
+        '<div id="ev-conflict-banner" class="banner ' + alertCls + ' no-print">' +
+        '  <div><strong>' + App.escapeHtml(ui.lastEvalAlert.title) + '</strong><div style="margin-top:2px;">' + App.escapeHtml(ui.lastEvalAlert.message) + '</div></div>' +
+        '  <button type="button" class="icon-btn" id="ev-alert-dismiss" aria-label="Dispensar alerta" title="Dispensar">✕</button>' +
+        '</div>'
+      );
+    }
+
+    return '<div class="stack-md">' + renderKPIs() + tabBar + alertHtml + body + '</div>';
+  }
+
+  var lastRerender = null;
+
+  function setEvalAlert(alertObj) {
+    var hadAlert = !!ui.lastEvalAlert;
+    ui.lastEvalAlert = alertObj || null;
+    if ((hadAlert || ui.lastEvalAlert) && typeof lastRerender === 'function') {
+      lastRerender();
+    }
   }
 
   function bind(container, rerender) {
+    lastRerender = rerender;
+    var dismissBtn = container.querySelector('#ev-alert-dismiss');
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', function () {
+        ui.lastEvalAlert = null;
+        rerender();
+      });
+    }
     container.querySelectorAll('[data-int-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         ui.subTab = btn.getAttribute('data-int-tab');
@@ -700,6 +754,7 @@
   App.Views = App.Views || {};
   App.Views.Interns = {
     render: render,
-    bind: bind
+    bind: bind,
+    setEvalAlert: setEvalAlert
   };
 })(window);

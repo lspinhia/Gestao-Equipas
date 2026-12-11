@@ -107,7 +107,7 @@
     return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   }
 
-  function toast(message, type) {
+  function toast(message, type, durationMs) {
     var container = document.getElementById('toast-container');
     if (!container) return;
     var el = document.createElement('div');
@@ -116,7 +116,7 @@
     container.appendChild(el);
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, 3800);
+    }, durationMs || 3800);
   }
 
   function enhanceDateInputs(root) {

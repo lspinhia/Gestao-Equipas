@@ -4,7 +4,7 @@ Aplicação web e desktop autónoma (HTML5 + CSS3 + JavaScript vanilla, sem buil
 
 ## Funcionalidades Principais
 
-- **Sectores:** `1-D`, `2-A`, `2-C`, `Coordenação`
+- **Sectores:** `1-D`, `2-A`, `2-C`, `UCIMI`, `Coordenação`
 - **Categorias:** `Especialista`, `Interno Formação Específica`, `Interno Formação Geral`, `Outro`
 - **Razões de Ausência:** `Férias`, `Folgas`, `Baixa/Atestado`, `Descanso compensatório`, `Estágio`, `Licença`, `Outro`
 - **5 Vistas de Calendário:**

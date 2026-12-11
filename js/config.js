@@ -154,6 +154,7 @@
       { id: '1-D', label: '1-D', color: '#0284c7', bg: '#e0f2fe' },
       { id: '2-A', label: '2-A', color: '#0f766e', bg: '#ccfbf1' },
       { id: '2-C', label: '2-C', color: '#7c3aed', bg: '#ede9fe' },
+      { id: 'UCIMI', label: 'UCIMI', color: '#be123c', bg: '#ffe4e6' },
       { id: 'Coordenação', label: 'Coordenação', color: '#b45309', bg: '#fef3c7' }
     ],
 
@@ -249,6 +250,7 @@
   };
 
   App.formatScorePT = function (score) {
+    if (score === null || score === undefined || score === '') return '-';
     var num = Number(score);
     if (isNaN(num)) return '-';
     return num.toFixed(1).replace('.', ',');

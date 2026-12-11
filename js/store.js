@@ -686,10 +686,13 @@
     if (!payload.evaluationDate) {
       throw new Error('A data da avaliação é obrigatória.');
     }
-    var rawScore = String(payload.score != null ? payload.score : '').replace(',', '.');
-    var scoreNum = Math.round(Number(rawScore) * 10) / 10;
-    if (isNaN(scoreNum) || scoreNum < 1 || scoreNum > 20) {
-      throw new Error('A classificação deve estar entre 1,0 e 20,0 valores.');
+    var scoreNum = null;
+    if (payload.score !== null && payload.score !== undefined && String(payload.score).trim() !== '') {
+      var rawScore = String(payload.score).trim().replace(',', '.');
+      scoreNum = Math.round(Number(rawScore) * 10) / 10;
+      if (isNaN(scoreNum) || scoreNum < 1 || scoreNum > 20) {
+        throw new Error('A classificação deve estar entre 1,0 e 20,0 valores.');
+      }
     }
 
     var isMI = App.isInternalMedicineIFE(member);
@@ -733,6 +736,110 @@
     saveLocal();
     notify();
     return record;
+  }
+
+  function normalizeJuryName(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function getEvaluationConflicts(candidate) {
+    var date = candidate && candidate.evaluationDate ? String(candidate.evaluationDate).trim() : '';
+    var empty = {
+      date: date,
+      hasSameDay: false,
+      hasJuryConflict: false,
+      sameDayEvaluations: [],
+      juryConflicts: [],
+      sharedJuryNames: []
+    };
+    if (!date) return empty;
+
+    var candJuryMap = {};
+    [candidate.juryMember1, candidate.juryMember2, candidate.juryMember3].forEach(function (j) {
+      var trimmed = String(j || '').trim().replace(/\s+/g, ' ');
+      var norm = normalizeJuryName(trimmed);
+      if (norm && !candJuryMap[norm]) candJuryMap[norm] = trimmed;
+    });
+
+    var sameDayEvaluations = [];
+    var juryConflicts = [];
+    var sharedJuryByNorm = {};
+
+    (state.internEvaluations || []).forEach(function (other) {
+      if (!other || other.evaluationDate !== date) return;
+      if (candidate.id && other.id === candidate.id) return;
+
+      var sharedForOther = [];
+      var seenOtherNorm = {};
+      [other.juryMember1, other.juryMember2, other.juryMember3].forEach(function (j) {
+        var norm = normalizeJuryName(j);
+        if (norm && candJuryMap[norm] && !seenOtherNorm[norm]) {
+          seenOtherNorm[norm] = true;
+          sharedForOther.push(candJuryMap[norm]);
+          if (!sharedJuryByNorm[norm]) sharedJuryByNorm[norm] = candJuryMap[norm];
+        }
+      });
+
+      var m = getMemberById(other.memberId);
+      var internName = m ? App.formatMemberName(m) : 'Outro Interno';
+      var entry = {
+        evaluation: other,
+        internName: internName,
+        sharedJury: sharedForOther
+      };
+      sameDayEvaluations.push(entry);
+      if (sharedForOther.length > 0) {
+        juryConflicts.push(entry);
+      }
+    });
+
+    return {
+      date: date,
+      hasSameDay: sameDayEvaluations.length > 0,
+      hasJuryConflict: juryConflicts.length > 0,
+      sameDayEvaluations: sameDayEvaluations,
+      juryConflicts: juryConflicts,
+      sharedJuryNames: Object.keys(sharedJuryByNorm).map(function (k) { return sharedJuryByNorm[k]; })
+    };
+  }
+
+  function formatEvaluationConflictAlert(conflicts) {
+    if (!conflicts || !conflicts.hasSameDay) return null;
+
+    function joinUniqueInterns(list) {
+      var seen = {};
+      var names = [];
+      list.forEach(function (item) {
+        if (!seen[item.internName]) {
+          seen[item.internName] = true;
+          names.push(item.internName);
+        }
+      });
+      return names.join(', ');
+    }
+
+    var dateLabel = D.formatDatePT(conflicts.date);
+    if (conflicts.hasJuryConflict) {
+      var conflictInterns = joinUniqueInterns(conflicts.juryConflicts);
+      var extraCount = conflicts.sameDayEvaluations.length - conflicts.juryConflicts.length;
+      var extraSameDayNote = extraCount > 0
+        ? ' (e mais ' + extraCount + ' outro(s) agendamento(s) nessa data).'
+        : '';
+      return {
+        level: 'danger',
+        title: 'Alerta: Elemento(s) do júri em comum no mesmo dia',
+        message: 'Em ' + dateLabel + ', ' + conflicts.sharedJuryNames.join(', ') +
+          ' já consta(m) no júri de outra(s) avaliação(ões) agendada(s) para o mesmo dia (' + conflictInterns + ').' + extraSameDayNote
+      };
+    }
+
+    var sameDayInterns = joinUniqueInterns(conflicts.sameDayEvaluations);
+    return {
+      level: 'warning',
+      title: 'Alerta: Já existem agendamentos para esta data',
+      message: 'Em ' + dateLabel + ' já existe(m) ' + conflicts.sameDayEvaluations.length +
+        ' outra(s) avaliação(ões) agendada(s) (' + sameDayInterns + ').'
+    };
   }
 
   async function deleteInternEvaluation(id) {
@@ -1495,6 +1602,8 @@
     deleteInternRotation: deleteInternRotation,
     saveInternEvaluation: saveInternEvaluation,
     deleteInternEvaluation: deleteInternEvaluation,
+    getEvaluationConflicts: getEvaluationConflicts,
+    formatEvaluationConflictAlert: formatEvaluationConflictAlert,
     getInterns: getInterns,
     importTeamMembers: importTeamMembers,
     saveCoverageRule: saveCoverageRule,

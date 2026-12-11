@@ -1163,7 +1163,7 @@
           safePdfText(ev.residencyYear || '-'),
           D.formatDatePT(ev.evaluationDate),
           safePdfText(jury || '-'),
-          App.formatScorePT(ev.score) + ' / 20'
+          (ev.score !== null && ev.score !== undefined) ? (App.formatScorePT(ev.score) + ' / 20') : 'Agendada'
         ];
       });
       doc.autoTable(Object.assign(baseTableOptions(y), {

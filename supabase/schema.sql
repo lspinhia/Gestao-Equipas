@@ -13,7 +13,7 @@ create table if not exists public.members (
   title text not null default '',
   name text not null,
   email text unique,
-  sector text not null check (sector in ('1-D', '2-A', '2-C', 'Coordenação')),
+  sector text not null check (sector in ('1-D', '2-A', '2-C', 'UCIMI', 'Coordenação')),
   category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro')),
   specialty text not null default 'Medicina Interna',
   role text not null default 'membro' check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta')),
@@ -78,7 +78,7 @@ create table if not exists public.absences (
 
 create table if not exists public.coverage_rules (
   id text primary key default gen_random_uuid()::text,
-  sector text not null check (sector in ('1-D', '2-A', '2-C', 'Coordenação')),
+  sector text not null check (sector in ('1-D', '2-A', '2-C', 'UCIMI', 'Coordenação')),
   category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro', 'TOTAL')),
   min_present integer not null default 0 check (min_present >= 0),
   unique (sector, category)
@@ -116,7 +116,7 @@ create table if not exists public.intern_evaluations (
   jury_member_1 text not null default '',
   jury_member_2 text not null default '',
   jury_member_3 text not null default '',
-  score numeric(4,1) not null check (score >= 1.0 and score <= 20.0),
+  score numeric(4,1) check (score is null or (score >= 1.0 and score <= 20.0)),
   notes text not null default '',
   created_at timestamptz not null default now()
 );

@@ -868,20 +868,23 @@
       return '<option value="' + App.escapeHtml(y) + '"' + ((existing && existing.residencyYear === y) ? ' selected' : '') + '>' + App.escapeHtml(y) + '</option>';
     }).join('');
 
+    var scoreVal = (existing && existing.score !== null && existing.score !== undefined) ? String(existing.score) : '';
     var bodyHtml = (
       '<form class="form-grid">' +
       '  <div class="form-field full"><label for="ev-member">Interno</label><select id="ev-member" class="input-select"' + (!isNew ? ' disabled' : '') + '>' + memberOpts + '</select></div>' +
       '  <div class="form-field"><label for="ev-type">Tipo de Avaliação</label><select id="ev-type" class="input-select"></select></div>' +
-      '  <div class="form-field" id="ev-year-wrap"><label for="ev-year">Ano do Internato Avaliado</label><select id="ev-year" class="input-select">' + yearOpts + '</select></div>' +
+      '  <div class="form-field" id="ev-year-wrap"><label for="ev-year">Ano do Internato Avaliado *</label><select id="ev-year" class="input-select">' + yearOpts + '</select></div>' +
       '  <div class="form-field full" id="ev-rotation-wrap"><label for="ev-rotation">Estágio Associado (opcional)</label><select id="ev-rotation" class="input-select"></select></div>' +
-      '  <div class="form-field full"><label for="ev-subject">Designação / Estágio Avaliado</label><input type="text" id="ev-subject" class="input" value="' + App.escapeHtml(existing ? (existing.subject || '') : '') + '" placeholder="Ex.: Avaliação Anual 2.º Ano ou Estágio de Cardiologia"></div>' +
-      '  <div class="form-field"><label for="ev-date">Data da Avaliação</label><input type="date" id="ev-date" class="input" value="' + App.escapeHtml(existing ? existing.evaluationDate : D.todayISO()) + '"></div>' +
-      '  <div class="form-field"><label for="ev-score">Classificação (1,0 – 20,0)</label><input type="number" id="ev-score" class="input" min="1" max="20" step="0.1" value="' + App.escapeHtml(existing ? String(existing.score) : '') + '" placeholder="Ex.: 17.5"></div>' +
-      '  <div class="form-field full"><label for="ev-jury-1">Membro do Júri 1</label><input type="text" id="ev-jury-1" class="input" list="ev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember1 || '') : '') + '" placeholder="Nome do elemento do júri..."></div>' +
-      '  <div class="form-field"><label for="ev-jury-2">Membro do Júri 2</label><input type="text" id="ev-jury-2" class="input" list="ev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember2 || '') : '') + '" placeholder="Opcional"></div>' +
-      '  <div class="form-field"><label for="ev-jury-3">Membro do Júri 3</label><input type="text" id="ev-jury-3" class="input" list="ev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember3 || '') : '') + '" placeholder="Opcional"></div>' +
-      '  <div class="form-field full"><label for="ev-notes">Observações</label><textarea id="ev-notes" class="textarea" placeholder="Notas da avaliação...">' + App.escapeHtml(existing ? (existing.notes || '') : '') + '</textarea></div>' +
-      '</form>' + juryDatalist
+      '  <div class="form-field full"><label for="ev-subject">Designação / Estágio Avaliado (opcional)</label><input type="text" id="ev-subject" class="input" value="' + App.escapeHtml(existing ? (existing.subject || '') : '') + '" placeholder="Ex.: Avaliação Anual 2.º Ano ou Estágio de Cardiologia"></div>' +
+      '  <div class="form-field"><label for="ev-date">Data da Avaliação *</label><input type="date" id="ev-date" class="input" value="' + App.escapeHtml(existing ? existing.evaluationDate : D.todayISO()) + '"></div>' +
+      '  <div class="form-field"><label for="ev-score">Classificação (1,0 – 20,0 · opcional)</label><input type="number" id="ev-score" class="input" min="1" max="20" step="0.1" value="' + App.escapeHtml(scoreVal) + '" placeholder="Deixar vazio se agendada"></div>' +
+      '  <div class="form-field full"><label for="ev-jury-1">Membro do Júri 1 (opcional)</label><input type="text" id="ev-jury-1" class="input" list="ev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember1 || '') : '') + '" placeholder="Nome do elemento do júri..."></div>' +
+      '  <div class="form-field"><label for="ev-jury-2">Membro do Júri 2 (opcional)</label><input type="text" id="ev-jury-2" class="input" list="ev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember2 || '') : '') + '" placeholder="Opcional"></div>' +
+      '  <div class="form-field"><label for="ev-jury-3">Membro do Júri 3 (opcional)</label><input type="text" id="ev-jury-3" class="input" list="ev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember3 || '') : '') + '" placeholder="Opcional"></div>' +
+      '  <div class="form-field full"><label for="ev-notes">Observações (opcional)</label><textarea id="ev-notes" class="textarea" placeholder="Notas da avaliação...">' + App.escapeHtml(existing ? (existing.notes || '') : '') + '</textarea></div>' +
+      '</form>' +
+      '<div id="ev-conflict-box" class="stack-md"></div>' +
+      juryDatalist
     );
 
     var leftBtn = !isNew ? '<button type="button" class="btn btn-danger btn-sm" id="ev-delete">Eliminar Avaliação</button>' : '';
@@ -894,6 +897,31 @@
     var typeSel = root.querySelector('#ev-type');
     var yearWrap = root.querySelector('#ev-year-wrap');
     var rotSel = root.querySelector('#ev-rotation');
+    var conflictBox = root.querySelector('#ev-conflict-box');
+    var dateInput = root.querySelector('#ev-date');
+    var jury1Input = root.querySelector('#ev-jury-1');
+    var jury2Input = root.querySelector('#ev-jury-2');
+    var jury3Input = root.querySelector('#ev-jury-3');
+
+    function updateConflictPreview() {
+      var candidate = {
+        id: existing ? existing.id : null,
+        evaluationDate: dateInput ? dateInput.value : '',
+        juryMember1: jury1Input ? jury1Input.value : '',
+        juryMember2: jury2Input ? jury2Input.value : '',
+        juryMember3: jury3Input ? jury3Input.value : ''
+      };
+      var alertInfo = App.Store.formatEvaluationConflictAlert(App.Store.getEvaluationConflicts(candidate));
+      if (!alertInfo) {
+        conflictBox.innerHTML = '';
+        return;
+      }
+      var cls = alertInfo.level === 'danger' ? 'banner-danger' : 'banner-warning';
+      conflictBox.innerHTML =
+        '<div class="banner ' + cls + '" style="margin-top:12px;">' +
+        '  <div><strong>' + App.escapeHtml(alertInfo.title) + '</strong><div style="margin-top:2px;">' + App.escapeHtml(alertInfo.message) + '</div></div>' +
+        '</div>';
+    }
 
     function syncMemberFields() {
       var mem = App.Store.getMemberById(memberSel.value);
@@ -924,7 +952,18 @@
         if (foundRot) subj.value = foundRot.title;
       }
     });
+    if (dateInput) {
+      dateInput.addEventListener('change', updateConflictPreview);
+      dateInput.addEventListener('input', updateConflictPreview);
+    }
+    [jury1Input, jury2Input, jury3Input].forEach(function (inp) {
+      if (inp) {
+        inp.addEventListener('input', updateConflictPreview);
+        inp.addEventListener('change', updateConflictPreview);
+      }
+    });
     syncMemberFields();
+    updateConflictPreview();
 
     root.querySelector('#ev-cancel').addEventListener('click', closeModal);
     var delBtn = root.querySelector('#ev-delete');
@@ -933,6 +972,9 @@
         if (!global.confirm('Tem a certeza que pretende eliminar esta avaliação?')) return;
         try {
           await App.Store.deleteInternEvaluation(existing.id);
+          if (App.Views && App.Views.Interns && App.Views.Interns.setEvalAlert) {
+            App.Views.Interns.setEvalAlert(null);
+          }
           closeModal();
           App.UI.toast('Avaliação eliminada.', 'info');
         } catch (err) {
@@ -945,7 +987,7 @@
       try {
         var mem = App.Store.getMemberById(memberSel.value);
         var isMI = App.isInternalMedicineIFE(mem);
-        await App.Store.saveInternEvaluation({
+        var saved = await App.Store.saveInternEvaluation({
           id: existing ? existing.id : null,
           memberId: memberSel.value,
           evaluationType: typeSel.value,
@@ -959,8 +1001,20 @@
           juryMember3: root.querySelector('#ev-jury-3').value,
           notes: root.querySelector('#ev-notes').value
         });
+        var alertInfo = App.Store.formatEvaluationConflictAlert(App.Store.getEvaluationConflicts(saved));
         closeModal();
-        App.UI.toast(isNew ? 'Avaliação registada com sucesso.' : 'Avaliação atualizada.', 'success');
+        if (alertInfo) {
+          if (App.Views && App.Views.Interns && App.Views.Interns.setEvalAlert) {
+            App.Views.Interns.setEvalAlert(alertInfo);
+          }
+          App.UI.toast(isNew ? 'Avaliação agendada/registada.' : 'Avaliação atualizada.', 'success');
+          App.UI.toast(alertInfo.title + ': ' + alertInfo.message, alertInfo.level === 'danger' ? 'error' : 'warning', 9000);
+        } else {
+          if (App.Views && App.Views.Interns && App.Views.Interns.setEvalAlert) {
+            App.Views.Interns.setEvalAlert(null);
+          }
+          App.UI.toast(isNew ? 'Avaliação registada com sucesso.' : 'Avaliação atualizada.', 'success');
+        }
       } catch (err) {
         App.UI.toast(err.message, 'error');
       }

@@ -157,7 +157,7 @@
       juryMember1: row.jury_member_1 || '',
       juryMember2: row.jury_member_2 || '',
       juryMember3: row.jury_member_3 || '',
-      score: Number(row.score),
+      score: row.score != null ? Number(row.score) : null,
       notes: row.notes || ''
     };
   }
@@ -174,7 +174,7 @@
       jury_member_1: ev.juryMember1 || '',
       jury_member_2: ev.juryMember2 || '',
       jury_member_3: ev.juryMember3 || '',
-      score: Number(ev.score),
+      score: (ev.score !== null && ev.score !== undefined && ev.score !== '') ? Number(ev.score) : null,
       notes: ev.notes || ''
     };
   }

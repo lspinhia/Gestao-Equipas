@@ -953,11 +953,13 @@
         ev.juryMember1 || '',
         ev.juryMember2 || '',
         ev.juryMember3 || '',
-        Number(ev.score),
+        (ev.score !== null && ev.score !== undefined) ? Number(ev.score) : 'Agendada',
         ev.notes || ''
       ]);
       styleDataRow(row, idx % 2 === 1, [11]);
-      row.getCell(11).numFmt = '0.0';
+      if (ev.score !== null && ev.score !== undefined) {
+        row.getCell(11).numFmt = '0.0';
+      }
     });
     ws3.autoFilter = { from: 'A4', to: 'L4' };
     autoFitColumns(ws3, 12, 32);
