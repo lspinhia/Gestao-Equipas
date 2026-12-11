@@ -42,6 +42,33 @@
 
     INTERN_CATEGORIES: ['Interno Formação Específica', 'Interno Formação Geral'],
     INTERN_YEARS: ['', 'IFG', '1.º Ano', '2.º Ano', '3.º Ano', '4.º Ano', '5.º Ano'],
+    EVALUATION_YEARS: ['1.º Ano', '2.º Ano', '3.º Ano', '4.º Ano', '5.º Ano'],
+    EVALUATION_TYPES: {
+      anual: {
+        id: 'anual',
+        label: 'Avaliação Anual',
+        short: 'Anual',
+        color: '#4f46e5',
+        bg: '#e0e7ff',
+        text: '#3730a3'
+      },
+      estagio_externo: {
+        id: 'estagio_externo',
+        label: 'Avaliação de Estágio Externo',
+        short: 'Estágio Externo',
+        color: '#d97706',
+        bg: '#fef3c7',
+        text: '#92400e'
+      },
+      estagio: {
+        id: 'estagio',
+        label: 'Avaliação de Estágio',
+        short: 'Estágio',
+        color: '#0f766e',
+        bg: '#ccfbf1',
+        text: '#0f766e'
+      }
+    },
     ROTATION_TYPES: {
       externo: {
         id: 'externo',
@@ -213,6 +240,18 @@
 
   App.isInternMember = function (member) {
     return !!(member && App.isInternCategory(member.category));
+  };
+
+  App.isInternalMedicineIFE = function (member) {
+    if (!member || member.category !== 'Interno Formação Específica') return false;
+    var spec = member.specialty || App.CONFIG.DEFAULT_SPECIALTY;
+    return spec === 'Medicina Interna';
+  };
+
+  App.formatScorePT = function (score) {
+    var num = Number(score);
+    if (isNaN(num)) return '-';
+    return num.toFixed(1).replace('.', ',');
   };
 
   App.getSectorMeta = function (sectorId) {

@@ -867,13 +867,14 @@
     };
   }
 
-  // 5. XLSX Internos & Estágios
-  async function exportInternsXLSX(interns, rotations, filtersSummary, year) {
+  // 5. XLSX Internos, Estágios e Avaliações
+  async function exportInternsXLSX(interns, rotations, evaluations, filtersSummary, year) {
     var wb = createWorkbook();
     var customHolidays = App.Store.getState().settings.customHolidays || [];
+    var evalList = Array.isArray(evaluations) ? evaluations : [];
 
     var ws1 = wb.addWorksheet('Internos', { views: [{ state: 'frozen', ySplit: 4 }] });
-    var h1 = ['Nome', 'Email', 'Tipologia', 'Ano Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
+    var h1 = ['Nome', 'Email', 'Tipologia', 'Data Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
     setupSheetHeader(ws1, 'Lista de Internos (' + interns.length + ')', filtersSummary || 'IFE / IFG', h1.length);
     ws1.addRow(h1);
     styleHeaderRow(ws1, 4);
@@ -885,7 +886,7 @@
         App.formatMemberName(m),
         m.email || '',
         m.category,
-        m.internYear || '',
+        m.internStartDate ? D.formatDatePT(m.internStartDate) : '',
         m.sector,
         m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
         m.originService || '',
@@ -931,6 +932,36 @@
     ws2.autoFilter = { from: 'A4', to: 'I4' };
     autoFitColumns(ws2, 12, 34);
     addFooterRow(ws2, h2.length);
+
+    var ws3 = wb.addWorksheet('Avaliações', { views: [{ state: 'frozen', ySplit: 4 }] });
+    var h3 = ['Interno', 'Especialidade', 'Sector', 'Tipo de Avaliação', 'Designação', 'Ano Internato', 'Data Avaliação', 'Júri 1', 'Júri 2', 'Júri 3', 'Classificação (1-20)', 'Observações'];
+    setupSheetHeader(ws3, 'Avaliações de Internos', filtersSummary || '', h3.length);
+    ws3.addRow(h3);
+    styleHeaderRow(ws3, 4);
+
+    evalList.filter(function (ev) { return !!internMap[ev.memberId]; }).forEach(function (ev, idx) {
+      var m = internMap[ev.memberId];
+      var evMeta = App.CONFIG.EVALUATION_TYPES[ev.evaluationType] || App.CONFIG.EVALUATION_TYPES.estagio;
+      var row = ws3.addRow([
+        App.formatMemberName(m),
+        m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+        m.sector,
+        evMeta.label,
+        ev.subject || '',
+        ev.residencyYear || '',
+        D.formatDatePT(ev.evaluationDate),
+        ev.juryMember1 || '',
+        ev.juryMember2 || '',
+        ev.juryMember3 || '',
+        Number(ev.score),
+        ev.notes || ''
+      ]);
+      styleDataRow(row, idx % 2 === 1, [11]);
+      row.getCell(11).numFmt = '0.0';
+    });
+    ws3.autoFilter = { from: 'A4', to: 'L4' };
+    autoFitColumns(ws3, 12, 32);
+    addFooterRow(ws3, h3.length);
 
     await downloadWorkbook(wb, 'internos_' + D.todayISO() + '.xlsx');
   }

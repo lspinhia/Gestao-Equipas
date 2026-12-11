@@ -1079,18 +1079,19 @@
     doc.save('equipa_' + D.todayISO() + '.pdf');
   }
 
-  // 9. PDF INTERNOS E ESTÁGIOS
-  function exportInternsPDF(interns, rotations, filtersSummary, year) {
+  // 9. PDF INTERNOS, ESTÁGIOS E AVALIAÇÕES
+  function exportInternsPDF(interns, rotations, evaluations, filtersSummary, year) {
     var doc = createDoc('landscape');
     var customHolidays = App.Store.getState().settings.customHolidays || [];
     var y = 29;
     var ifeCount = interns.filter(function (m) { return m.category === 'Interno Formação Específica'; }).length;
     var ifgCount = interns.filter(function (m) { return m.category === 'Interno Formação Geral'; }).length;
+    var evalList = Array.isArray(evaluations) ? evaluations : [];
 
     y = drawSectionHeading(doc, y, 'Resumo de Internos (' + interns.length + ' elemento(s))');
     doc.autoTable(Object.assign(baseTableOptions(y), {
-      head: [['Total Internos', 'IFE (Formação Específica)', 'IFG (Formação Geral)', 'Estágios Registados']],
-      body: [[String(interns.length), String(ifeCount), String(ifgCount), String(rotations.length)]],
+      head: [['Total Internos', 'IFE (Formação Específica)', 'IFG (Formação Geral)', 'Estágios Registados', 'Avaliações Registadas']],
+      body: [[String(interns.length), String(ifeCount), String(ifgCount), String(rotations.length), String(evalList.length)]],
       styles: Object.assign(baseTableOptions(y).styles, { halign: 'center', fontStyle: 'bold' })
     }));
 
@@ -1105,7 +1106,7 @@
       return [
         safePdfText(App.formatMemberName(m)),
         safePdfText(App.getCategoryMeta(m.category).short),
-        safePdfText(m.internYear || '-'),
+        m.internStartDate ? D.formatDatePT(m.internStartDate) : '-',
         safePdfText(m.sector),
         safePdfText(m.specialty || App.CONFIG.DEFAULT_SPECIALTY),
         safePdfText(m.originService || '-'),
@@ -1115,7 +1116,7 @@
       ];
     });
     doc.autoTable(Object.assign(baseTableOptions(y), {
-      head: [['Nome', 'Tipologia', 'Ano', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência', 'Férias (' + year + ')']],
+      head: [['Nome', 'Tipologia', 'Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência', 'Férias (' + year + ')']],
       body: rows.length ? rows : [['Sem internos para os filtros selecionados', '', '', '', '', '', '', '', '']],
       styles: Object.assign(baseTableOptions(y).styles, { fontSize: 7 })
     }));
@@ -1146,7 +1147,33 @@
       }));
     }
 
-    stampHeaderAndFooter(doc, 'Gestão de Internos (IFE / IFG)', 'Lista de Internos, Orientadores e Estágios', filtersSummary || 'Todos os internos');
+    var filteredEvals = evalList.filter(function (ev) { return !!internIds[ev.memberId]; });
+    if (filteredEvals.length > 0) {
+      doc.addPage();
+      y = drawSectionHeading(doc, 29, 'Avaliações de Internos');
+      var evalRows = filteredEvals.map(function (ev) {
+        var m = internIds[ev.memberId];
+        var evMeta = App.CONFIG.EVALUATION_TYPES[ev.evaluationType] || App.CONFIG.EVALUATION_TYPES.estagio;
+        var jury = [ev.juryMember1, ev.juryMember2, ev.juryMember3].filter(Boolean).join('; ');
+        return [
+          safePdfText(App.formatMemberName(m)),
+          safePdfText(m.specialty || App.CONFIG.DEFAULT_SPECIALTY),
+          safePdfText(evMeta.label),
+          safePdfText(ev.subject || '-'),
+          safePdfText(ev.residencyYear || '-'),
+          D.formatDatePT(ev.evaluationDate),
+          safePdfText(jury || '-'),
+          App.formatScorePT(ev.score) + ' / 20'
+        ];
+      });
+      doc.autoTable(Object.assign(baseTableOptions(y), {
+        head: [['Interno', 'Especialidade', 'Tipo', 'Designação', 'Ano Internato', 'Data', 'Júri', 'Classificação']],
+        body: evalRows,
+        columnStyles: { 7: { halign: 'right', fontStyle: 'bold' } }
+      }));
+    }
+
+    stampHeaderAndFooter(doc, 'Gestão de Internos (IFE / IFG)', 'Lista de Internos, Estágios e Avaliações', filtersSummary || 'Todos os internos');
     doc.save('internos_' + D.todayISO() + '.pdf');
   }
 

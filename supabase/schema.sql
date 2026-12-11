@@ -21,6 +21,7 @@ create table if not exists public.members (
   stay_start_date date,
   stay_end_date date check (stay_end_date is null or stay_start_date is null or stay_end_date >= stay_start_date),
   intern_year text not null default '',
+  intern_start_date date,
   tutor_id text references public.members(id) on delete set null,
   origin_service text not null default '',
   training_notes text not null default '',
@@ -35,6 +36,7 @@ alter table public.members add column if not exists specialty text not null defa
 alter table public.members add column if not exists stay_start_date date;
 alter table public.members add column if not exists stay_end_date date;
 alter table public.members add column if not exists intern_year text not null default '';
+alter table public.members add column if not exists intern_start_date date;
 alter table public.members add column if not exists tutor_id text references public.members(id) on delete set null;
 alter table public.members add column if not exists origin_service text not null default '';
 alter table public.members add column if not exists training_notes text not null default '';
@@ -103,6 +105,22 @@ create table if not exists public.intern_rotations (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.intern_evaluations (
+  id text primary key default gen_random_uuid()::text,
+  member_id text not null references public.members(id) on delete cascade,
+  evaluation_type text not null check (evaluation_type in ('anual', 'estagio_externo', 'estagio')),
+  residency_year text not null default '',
+  rotation_id text references public.intern_rotations(id) on delete set null,
+  subject text not null default '',
+  evaluation_date date not null,
+  jury_member_1 text not null default '',
+  jury_member_2 text not null default '',
+  jury_member_3 text not null default '',
+  score numeric(4,1) not null check (score >= 1.0 and score <= 20.0),
+  notes text not null default '',
+  created_at timestamptz not null default now()
+);
+
 create index if not exists idx_absences_dates on public.absences (start_date, end_date);
 create index if not exists idx_absences_member on public.absences (member_id);
 create index if not exists idx_members_sector on public.members (sector);
@@ -111,6 +129,9 @@ create index if not exists idx_members_email_lower on public.members (lower(emai
 create index if not exists idx_intern_rotations_member on public.intern_rotations (member_id);
 create index if not exists idx_intern_rotations_dates on public.intern_rotations (start_date, end_date);
 create index if not exists idx_intern_rotations_absence on public.intern_rotations (absence_id);
+create index if not exists idx_intern_evaluations_member on public.intern_evaluations (member_id);
+create index if not exists idx_intern_evaluations_date on public.intern_evaluations (evaluation_date);
+create index if not exists idx_intern_evaluations_rotation on public.intern_evaluations (rotation_id);
 
 -- 2. Funções auxiliares SECURITY DEFINER em schema privado (não expostas em /rest/v1/rpc)
 create or replace function private.get_my_role()
@@ -297,14 +318,15 @@ revoke execute on function public.get_anonymous_aggregates() from public, anon;
 grant execute on function public.get_anonymous_aggregates() to authenticated;
 
 -- 3. Permissões da Data API e Row Level Security (RLS)
-revoke all on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations from anon;
-grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations to authenticated;
+revoke all on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations from anon;
+grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations to authenticated;
 
 alter table public.members enable row level security;
 alter table public.absences enable row level security;
 alter table public.coverage_rules enable row level security;
 alter table public.app_settings enable row level security;
 alter table public.intern_rotations enable row level security;
+alter table public.intern_evaluations enable row level security;
 
 -- Políticas MEMBERS
 -- Apenas Coordenadores têm acesso aos dados dos coordenadores.
@@ -587,12 +609,97 @@ create policy intern_rotations_delete on public.intern_rotations
     )
   );
 
+-- Políticas INTERN_EVALUATIONS
+drop policy if exists intern_evaluations_select on public.intern_evaluations;
+drop policy if exists intern_evaluations_insert on public.intern_evaluations;
+drop policy if exists intern_evaluations_update on public.intern_evaluations;
+drop policy if exists intern_evaluations_delete on public.intern_evaluations;
+
+create policy intern_evaluations_select on public.intern_evaluations
+  for select to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or exists (
+      select 1 from public.members m
+      where m.id = member_id
+        and m.role <> 'coordenador'
+        and (
+          (select private.get_my_role()) in ('gestor_sector', 'consulta')
+          or (
+            (select private.get_my_role()) = 'membro_plus'
+            and m.sector = (select private.get_my_sector())
+          )
+          or (
+            (select private.get_my_role()) = 'membro'
+            and m.id = (select private.get_my_member_id())
+          )
+        )
+    )
+  );
+
+create policy intern_evaluations_insert on public.intern_evaluations
+  for insert to authenticated
+  with check (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
+create policy intern_evaluations_update on public.intern_evaluations
+  for update to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  )
+  with check (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
+create policy intern_evaluations_delete on public.intern_evaluations
+  for delete to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
 -- 4. Realtime (idempotente)
 do $$
 declare
   t text;
 begin
-  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings', 'intern_rotations'] loop
+  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings', 'intern_rotations', 'intern_evaluations'] loop
     if not exists (
       select 1
       from pg_publication_tables

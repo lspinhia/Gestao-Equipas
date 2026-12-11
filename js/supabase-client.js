@@ -86,6 +86,7 @@
       stayStartDate: row.stay_start_date || null,
       stayEndDate: row.stay_end_date || null,
       internYear: row.intern_year || '',
+      internStartDate: row.intern_start_date || null,
       tutorId: row.tutor_id || null,
       originService: row.origin_service || '',
       trainingNotes: row.training_notes || '',
@@ -108,6 +109,7 @@
       stay_start_date: m.stayStartDate || null,
       stay_end_date: m.stayEndDate || null,
       intern_year: m.internYear || '',
+      intern_start_date: m.internStartDate || null,
       tutor_id: m.tutorId || null,
       origin_service: m.originService || '',
       training_notes: m.trainingNotes || '',
@@ -140,6 +142,40 @@
       end_date: r.endDate,
       absence_id: r.absenceId || null,
       notes: r.notes || ''
+    };
+  }
+
+  function mapEvaluationFromDb(row) {
+    return {
+      id: row.id,
+      memberId: row.member_id,
+      evaluationType: row.evaluation_type,
+      residencyYear: row.residency_year || '',
+      rotationId: row.rotation_id || null,
+      subject: row.subject || '',
+      evaluationDate: row.evaluation_date,
+      juryMember1: row.jury_member_1 || '',
+      juryMember2: row.jury_member_2 || '',
+      juryMember3: row.jury_member_3 || '',
+      score: Number(row.score),
+      notes: row.notes || ''
+    };
+  }
+
+  function mapEvaluationToDb(ev) {
+    return {
+      id: ev.id,
+      member_id: ev.memberId,
+      evaluation_type: ev.evaluationType,
+      residency_year: ev.residencyYear || '',
+      rotation_id: ev.rotationId || null,
+      subject: ev.subject || '',
+      evaluation_date: ev.evaluationDate,
+      jury_member_1: ev.juryMember1 || '',
+      jury_member_2: ev.juryMember2 || '',
+      jury_member_3: ev.juryMember3 || '',
+      score: Number(ev.score),
+      notes: ev.notes || ''
     };
   }
 
@@ -250,7 +286,8 @@
       sb.from('coverage_rules').select('*'),
       sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       sb.rpc('get_anonymous_aggregates').then(function (r) { return r; }, function () { return { data: null }; }),
-      sb.from('intern_rotations').select('*').order('start_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; })
+      sb.from('intern_rotations').select('*').order('start_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; }),
+      sb.from('intern_evaluations').select('*').order('evaluation_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; })
     ]);
 
     for (var i = 0; i < 4; i++) {
@@ -260,10 +297,12 @@
     var settingsRow = results[3].data;
     var anonData = (results[4] && !results[4].error && results[4].data) ? results[4].data : { members: [], absences: [] };
     var rotationsRows = (results[5] && !results[5].error && Array.isArray(results[5].data)) ? results[5].data : [];
+    var evaluationsRows = (results[6] && !results[6].error && Array.isArray(results[6].data)) ? results[6].data : [];
     return {
       members: (results[0].data || []).map(mapMemberFromDb),
       absences: (results[1].data || []).map(mapAbsenceFromDb),
       internRotations: rotationsRows.map(mapRotationFromDb),
+      internEvaluations: evaluationsRows.map(mapEvaluationFromDb),
       anonMembers: Array.isArray(anonData.members) ? anonData.members : [],
       anonAbsences: Array.isArray(anonData.absences) ? anonData.absences : [],
       coverageRules: (results[2].data || []).map(mapRuleFromDb),
@@ -322,6 +361,19 @@
     if (res.error) throw res.error;
   }
 
+  async function upsertInternEvaluation(evaluation) {
+    var sb = getClient();
+    var res = await sb.from('intern_evaluations').upsert(mapEvaluationToDb(evaluation)).select().single();
+    if (res.error) throw res.error;
+    return mapEvaluationFromDb(res.data);
+  }
+
+  async function deleteInternEvaluation(id) {
+    var sb = getClient();
+    var res = await sb.from('intern_evaluations').delete().eq('id', id);
+    if (res.error) throw res.error;
+  }
+
   async function upsertCoverageRule(rule) {
     var sb = getClient();
     var res = await sb.from('coverage_rules').upsert(mapRuleToDb(rule)).select().single();
@@ -359,6 +411,10 @@
       var r4 = await sb.from('intern_rotations').upsert(localState.internRotations.map(mapRotationToDb));
       if (r4.error) throw r4.error;
     }
+    if (localState.internEvaluations && localState.internEvaluations.length) {
+      var r5 = await sb.from('intern_evaluations').upsert(localState.internEvaluations.map(mapEvaluationToDb));
+      if (r5.error) throw r5.error;
+    }
     await saveSettings(localState.settings || { customHolidays: [], alertOnlyWorkingDays: true });
   }
 
@@ -371,6 +427,7 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'absences' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'intern_rotations' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'intern_evaluations' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coverage_rules' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, onChange)
       .subscribe();
@@ -403,6 +460,8 @@
     deleteAbsence: deleteAbsence,
     upsertInternRotation: upsertInternRotation,
     deleteInternRotation: deleteInternRotation,
+    upsertInternEvaluation: upsertInternEvaluation,
+    deleteInternEvaluation: deleteInternEvaluation,
     upsertCoverageRule: upsertCoverageRule,
     saveSettings: saveSettings,
     pushLocalDataToCloud: pushLocalDataToCloud,

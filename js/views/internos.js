@@ -5,12 +5,12 @@
   var D = App.Dates;
 
   var ui = {
-    subTab: 'lista', // 'lista' | 'estagios' | 'mapa'
+    subTab: 'lista', // 'lista' | 'estagios' | 'avaliacoes' | 'mapa'
     ganttYear: D.parseISO(D.todayISO()).getFullYear(),
     filters: {
       sector: 'ALL',
       category: 'ALL',
-      internYear: 'ALL',
+      startYear: 'ALL',
       tutorId: 'ALL',
       status: 'active' // 'active' | 'ALL' | 'inactive'
     },
@@ -19,6 +19,13 @@
       memberId: 'ALL',
       rotationType: 'ALL',
       year: String(D.parseISO(D.todayISO()).getFullYear())
+    },
+    evalFilters: {
+      sector: 'ALL',
+      memberId: 'ALL',
+      evaluationType: 'ALL',
+      residencyYear: 'ALL',
+      year: 'ALL'
     }
   };
 
@@ -27,7 +34,10 @@
     return App.Store.getInterns().filter(function (m) {
       if (flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
       if (flt.category !== 'ALL' && m.category !== flt.category) return false;
-      if (flt.internYear !== 'ALL' && (m.internYear || '') !== flt.internYear) return false;
+      if (flt.startYear !== 'ALL') {
+        var sy = m.internStartDate ? m.internStartDate.slice(0, 4) : '';
+        if (sy !== flt.startYear) return false;
+      }
       if (flt.tutorId !== 'ALL' && (m.tutorId || '') !== flt.tutorId) return false;
       if (flt.status === 'active' && m.active === false) return false;
       if (flt.status === 'inactive' && m.active !== false) return false;
@@ -43,6 +53,15 @@
     App.Store.getInterns().forEach(function (m) { visibleIds[m.id] = m; });
     return (state.internRotations || []).filter(function (r) {
       return !!visibleIds[r.memberId];
+    });
+  }
+
+  function getVisibleEvaluations() {
+    var state = App.Store.getState();
+    var visibleIds = {};
+    App.Store.getInterns().forEach(function (m) { visibleIds[m.id] = m; });
+    return (state.internEvaluations || []).filter(function (ev) {
+      return !!visibleIds[ev.memberId];
     });
   }
 
@@ -65,11 +84,27 @@
     });
   }
 
+  function getFilteredEvaluations() {
+    var flt = ui.evalFilters;
+    return getVisibleEvaluations().filter(function (ev) {
+      var m = App.Store.getMemberById(ev.memberId);
+      if (!m) return false;
+      if (flt.sector !== 'ALL' && m.sector !== flt.sector) return false;
+      if (flt.memberId !== 'ALL' && ev.memberId !== flt.memberId) return false;
+      if (flt.evaluationType !== 'ALL' && ev.evaluationType !== flt.evaluationType) return false;
+      if (flt.residencyYear !== 'ALL' && (ev.residencyYear || '') !== flt.residencyYear) return false;
+      if (flt.year !== 'ALL' && (!ev.evaluationDate || ev.evaluationDate.slice(0, 4) !== flt.year)) return false;
+      return true;
+    }).sort(function (a, b) {
+      return b.evaluationDate.localeCompare(a.evaluationDate);
+    });
+  }
+
   function formatFiltersSummary() {
     var parts = [
       'Sector: ' + (ui.filters.sector === 'ALL' ? 'Todos' : ui.filters.sector),
       'Tipologia: ' + (ui.filters.category === 'ALL' ? 'Todas (IFE + IFG)' : ui.filters.category),
-      'Ano Internato: ' + (ui.filters.internYear === 'ALL' ? 'Todos' : (ui.filters.internYear || 'Sem ano')),
+      'Ano Início: ' + (ui.filters.startYear === 'ALL' ? 'Todos' : ui.filters.startYear),
       'Estado: ' + (ui.filters.status === 'ALL' ? 'Todos' : (ui.filters.status === 'active' ? 'Ativos' : 'Inativos'))
     ];
     return parts.join('  |  ');
@@ -117,9 +152,9 @@
     var user = App.Store.getCurrentUser();
     var year = D.parseISO(D.todayISO()).getFullYear();
     var today = D.todayISO();
-    var customHolidays = App.Store.getState().settings.customHolidays || [];
     var interns = getFilteredInterns(ui.filters);
     var allRotations = getVisibleRotations();
+    var allEvaluations = getVisibleEvaluations();
 
     var tutors = App.Store.getActiveMembers().filter(function (m) {
       return m.category === 'Especialista';
@@ -127,14 +162,20 @@
       return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
     });
 
+    var startYearsMap = {};
+    App.Store.getInterns().forEach(function (m) {
+      if (m.internStartDate) startYearsMap[m.internStartDate.slice(0, 4)] = true;
+    });
+    var startYearList = Object.keys(startYearsMap).sort().reverse();
+
     var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
       return '<option value="' + App.escapeHtml(s.id) + '"' + (ui.filters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
     }).join('');
     var catOpts = '<option value="ALL">Todas (IFE + IFG)</option>' + App.CONFIG.INTERN_CATEGORIES.map(function (c) {
       return '<option value="' + App.escapeHtml(c) + '"' + (ui.filters.category === c ? ' selected' : '') + '>' + App.escapeHtml(c) + '</option>';
     }).join('');
-    var yearOpts = '<option value="ALL">Todos os Anos</option>' + App.CONFIG.INTERN_YEARS.filter(Boolean).map(function (y) {
-      return '<option value="' + App.escapeHtml(y) + '"' + (ui.filters.internYear === y ? ' selected' : '') + '>' + App.escapeHtml(y) + '</option>';
+    var startYearOpts = '<option value="ALL">Todos os Inícios</option>' + startYearList.map(function (y) {
+      return '<option value="' + App.escapeHtml(y) + '"' + (ui.filters.startYear === y ? ' selected' : '') + '>Início em ' + App.escapeHtml(y) + '</option>';
     }).join('');
     var tutorOpts = '<option value="ALL">Todos os Orientadores</option>' + tutors.map(function (t) {
       return '<option value="' + App.escapeHtml(t.id) + '"' + (ui.filters.tutorId === t.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(t)) + '</option>';
@@ -150,28 +191,38 @@
       var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
       var myRots = allRotations.filter(function (r) { return r.memberId === m.id; });
       var activeRot = myRots.find(function (r) { return r.startDate <= today && r.endDate >= today; });
+      var myEvals = allEvaluations.filter(function (ev) { return ev.memberId === m.id; });
+      var avgScore = myEvals.length > 0
+        ? App.formatScorePT(myEvals.reduce(function (acc, ev) { return acc + Number(ev.score); }, 0) / myEvals.length)
+        : null;
       var stayLabel = 'Permanente';
       if (m.stayStartDate || m.stayEndDate) {
         stayLabel = (m.stayStartDate ? D.formatDatePT(m.stayStartDate) : '…') + ' a ' + (m.stayEndDate ? D.formatDatePT(m.stayEndDate) : '…');
       }
+      var startLabel = m.internStartDate ? D.formatDatePT(m.internStartDate) : '—';
       var canRot = App.Store.Permissions.canManageRotation(m.id);
+      var canEval = App.Store.Permissions.canManageEvaluation(m.id);
 
       var rotSummaryHtml = activeRot
         ? '<span class="badge" style="background:' + (activeRot.rotationType === 'externo' ? '#fef3c7' : '#ccfbf1') + ';color:' + (activeRot.rotationType === 'externo' ? '#92400e' : '#0f766e') + ';">Em curso: ' + App.escapeHtml(activeRot.title) + '</span>'
-        : '<span style="color:var(--text-light);font-size:12px;">' + myRots.length + ' registado(s)</span>';
+        : '<span style="color:var(--text-light);font-size:12px;">' + myRots.length + ' estágio(s)</span>';
+
+      var evalSummaryHtml = myEvals.length > 0
+        ? '<br><small style="color:var(--text-muted);">Avaliações: ' + myEvals.length + ' (Média ' + App.escapeHtml(avgScore) + ')</small>'
+        : '';
 
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
         '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
-        '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.short) + '</span>' +
-        (m.internYear ? ' <span class="badge badge-sector">' + App.escapeHtml(m.internYear) + '</span>' : '') + '</td>' +
+        '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.short) + '</span><br><small style="color:var(--text-light);">Início: ' + App.escapeHtml(startLabel) + '</small></td>' +
         '<td><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">' + App.escapeHtml(sMeta.label) + '</span><br><small style="color:var(--text-light);">' + App.escapeHtml(stayLabel) + '</small></td>' +
         '<td>' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + (m.originService ? '<br><small style="color:var(--text-light);">Origem: ' + App.escapeHtml(m.originService) + '</small>' : '') + '</td>' +
         '<td>' + (tutor ? App.escapeHtml(App.formatMemberName(tutor)) : '<span style="color:var(--text-light);">—</span>') + '</td>' +
-        '<td>' + rotSummaryHtml + '</td>' +
+        '<td>' + rotSummaryHtml + evalSummaryHtml + '</td>' +
         '<td class="num">' + D.formatNumberPT(vac.usedDays) + ' / ' + vac.quota + 'd<br><small style="color:var(--primary);">Disp.: ' + D.formatNumberPT(vac.remainingDays) + 'd</small></td>' +
         '<td style="white-space:nowrap;">' +
         (canRot ? '<button type="button" class="btn btn-secondary btn-xs" data-add-rot-member="' + App.escapeHtml(m.id) + '">+ Estágio</button> ' : '') +
+        (canEval ? '<button type="button" class="btn btn-secondary btn-xs" data-add-eval-member="' + App.escapeHtml(m.id) + '">+ Avaliação</button> ' : '') +
         (canManage ? '<button type="button" class="btn btn-secondary btn-xs" data-edit-intern="' + App.escapeHtml(m.id) + '">Editar</button> ' : '') +
         (canManage ? (m.id === user.id
           ? '<button type="button" class="btn btn-danger btn-xs" disabled>Remover</button>'
@@ -196,12 +247,12 @@
       '  <div class="filters-row no-print" style="margin-bottom:12px;">' +
       '    <select class="input-select" id="int-flt-sector" aria-label="Filtrar por sector">' + sectorOpts + '</select>' +
       '    <select class="input-select" id="int-flt-cat" aria-label="Filtrar por tipologia">' + catOpts + '</select>' +
-      '    <select class="input-select" id="int-flt-year" aria-label="Filtrar por ano">' + yearOpts + '</select>' +
+      '    <select class="input-select" id="int-flt-startyear" aria-label="Filtrar por ano de início">' + startYearOpts + '</select>' +
       '    <select class="input-select" id="int-flt-tutor" aria-label="Filtrar por orientador">' + tutorOpts + '</select>' +
       '    <select class="input-select" id="int-flt-status" aria-label="Filtrar por estado">' + statusOpts + '</select>' +
       '    <button type="button" class="btn btn-ghost btn-sm" id="int-flt-reset">Limpar</button>' +
       '  </div>' +
-      '  <div class="table-wrap"><table class="data-table"><thead><tr><th>Interno / Email</th><th>Tipologia / Ano</th><th>Sector / Permanência</th><th>Especialidade / Origem</th><th>Orientador</th><th>Estágios</th><th class="num">Férias (' + year + ')</th><th>Ações</th></tr></thead><tbody>' +
+      '  <div class="table-wrap"><table class="data-table"><thead><tr><th>Interno / Email</th><th>Tipologia / Início Internato</th><th>Sector / Permanência</th><th>Especialidade / Origem</th><th>Orientador</th><th>Estágios / Avaliações</th><th class="num">Férias (' + year + ')</th><th>Ações</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="8" class="empty-state">Sem internos para os critérios selecionados.</td></tr>') +
       '  </tbody></table></div>' +
       '</div>'
@@ -241,7 +292,7 @@
 
       return (
         '<tr>' +
-        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(App.getCategoryMeta(m.category).short) + (m.internYear ? ' · ' + App.escapeHtml(m.internYear) : '') + '</small></td>' +
+        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(App.getCategoryMeta(m.category).short) + (m.internStartDate ? ' · Início ' + D.formatDatePT(m.internStartDate) : '') + '</small></td>' +
         '<td>' + App.escapeHtml(m.sector) + '</td>' +
         '<td><strong>' + App.escapeHtml(r.title) + '</strong>' + (r.notes ? '<br><small style="color:var(--text-light);">' + App.escapeHtml(r.notes) + '</small>' : '') + '</td>' +
         '<td>' + App.escapeHtml(r.location || '—') + '</td>' +
@@ -270,6 +321,78 @@
       '  </div>' +
       '  <div class="table-wrap"><table class="data-table"><thead><tr><th>Interno</th><th>Sector</th><th>Estágio / Rotação</th><th>Local / Serviço</th><th>Datas</th><th class="num">Dias Úteis</th><th>Tipo / Calendários</th><th>Ações</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="8" class="empty-state">Sem estágios registados para estes filtros.</td></tr>') +
+      '  </tbody></table></div>' +
+      '</div>'
+    );
+  }
+
+  function renderEvaluationsTab() {
+    var interns = App.Store.getInterns().sort(function (a, b) {
+      return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
+    });
+    var canCreateAny = interns.some(function (m) { return App.Store.Permissions.canManageEvaluation(m.id); });
+    var evals = getFilteredEvaluations();
+
+    var sectorOpts = '<option value="ALL">Todos os Sectores</option>' + App.CONFIG.SECTORS.map(function (s) {
+      return '<option value="' + App.escapeHtml(s.id) + '"' + (ui.evalFilters.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+    }).join('');
+    var internOpts = '<option value="ALL">Todos os Internos</option>' + interns.map(function (m) {
+      return '<option value="' + App.escapeHtml(m.id) + '"' + (ui.evalFilters.memberId === m.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' (' + App.escapeHtml(App.getCategoryMeta(m.category).short) + ')</option>';
+    }).join('');
+    var typeOpts = '<option value="ALL">Todos os Tipos</option>' + Object.keys(App.CONFIG.EVALUATION_TYPES).map(function (k) {
+      var meta = App.CONFIG.EVALUATION_TYPES[k];
+      return '<option value="' + k + '"' + (ui.evalFilters.evaluationType === k ? ' selected' : '') + '>' + App.escapeHtml(meta.label) + '</option>';
+    }).join('');
+    var resYearOpts = '<option value="ALL">Todos os Anos Internato</option>' + App.CONFIG.EVALUATION_YEARS.map(function (y) {
+      return '<option value="' + App.escapeHtml(y) + '"' + (ui.evalFilters.residencyYear === y ? ' selected' : '') + '>' + App.escapeHtml(y) + '</option>';
+    }).join('');
+
+    var curY = D.parseISO(D.todayISO()).getFullYear();
+    var civilYearOpts = '<option value="ALL">Todos os Anos Civis</option>';
+    for (var y = curY - 3; y <= curY + 2; y++) {
+      civilYearOpts += '<option value="' + y + '"' + (ui.evalFilters.year === String(y) ? ' selected' : '') + '>' + y + '</option>';
+    }
+
+    var rows = evals.map(function (ev) {
+      var m = App.Store.getMemberById(ev.memberId);
+      if (!m) return '';
+      var evMeta = App.CONFIG.EVALUATION_TYPES[ev.evaluationType] || App.CONFIG.EVALUATION_TYPES.estagio;
+      var jury = [ev.juryMember1, ev.juryMember2, ev.juryMember3].filter(Boolean);
+      var canEdit = App.Store.Permissions.canManageEvaluation(ev.memberId);
+      var rot = ev.rotationId ? App.Store.getState().internRotations.find(function (r) { return r.id === ev.rotationId; }) : null;
+      var desc = ev.subject || (rot ? rot.title : '');
+
+      return (
+        '<tr>' +
+        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(App.getCategoryMeta(m.category).short) + ' · ' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + ' · ' + App.escapeHtml(m.sector) + '</small></td>' +
+        '<td><span class="badge" style="background:' + evMeta.bg + ';color:' + evMeta.text + ';">' + App.escapeHtml(evMeta.label) + '</span>' +
+        (desc ? '<br><small style="color:var(--text-muted);">' + App.escapeHtml(desc) + '</small>' : '') + '</td>' +
+        '<td>' + (ev.residencyYear ? '<span class="badge badge-sector">' + App.escapeHtml(ev.residencyYear) + '</span>' : '<span style="color:var(--text-light);">—</span>') + '</td>' +
+        '<td>' + D.formatDatePT(ev.evaluationDate) + '</td>' +
+        '<td>' + (jury.length ? jury.map(function (j, idx) { return '<div>' + (idx + 1) + '. ' + App.escapeHtml(j) + '</div>'; }).join('') : '<span style="color:var(--text-light);">—</span>') + '</td>' +
+        '<td class="num"><strong style="font-size:14px;color:var(--primary);">' + App.escapeHtml(App.formatScorePT(ev.score)) + '</strong> <small style="color:var(--text-light);">/ 20</small></td>' +
+        '<td style="white-space:nowrap;">' +
+        (canEdit ? '<button type="button" class="btn btn-secondary btn-xs" data-edit-eval="' + App.escapeHtml(ev.id) + '">Editar</button> <button type="button" class="btn btn-danger btn-xs" data-del-eval="' + App.escapeHtml(ev.id) + '">Eliminar</button>' : '—') +
+        '</td>' +
+        '</tr>'
+      );
+    }).join('');
+
+    return (
+      '<div class="card">' +
+      '  <div class="card-header">' +
+      '    <div><h3 class="card-title">Avaliações de Internos (' + evals.length + ')</h3><small style="color:var(--text-light);">IFE Medicina Interna: Anual e Estágio Externo (com ano de internato) · Restantes IFE e IFG: Estágio</small></div>' +
+      (canCreateAny ? '<button type="button" class="btn btn-primary btn-sm" id="btn-add-evaluation">+ Nova Avaliação</button>' : '') +
+      '  </div>' +
+      '  <div class="filters-row no-print" style="margin-bottom:12px;">' +
+      '    <select class="input-select" id="ev-flt-sector" aria-label="Filtrar avaliações por sector">' + sectorOpts + '</select>' +
+      '    <select class="input-select" id="ev-flt-member" aria-label="Filtrar avaliações por interno">' + internOpts + '</select>' +
+      '    <select class="input-select" id="ev-flt-type" aria-label="Filtrar avaliações por tipo">' + typeOpts + '</select>' +
+      '    <select class="input-select" id="ev-flt-resyear" aria-label="Filtrar por ano do internato">' + resYearOpts + '</select>' +
+      '    <select class="input-select" id="ev-flt-year" aria-label="Filtrar por ano civil">' + civilYearOpts + '</select>' +
+      '  </div>' +
+      '  <div class="table-wrap"><table class="data-table"><thead><tr><th>Interno</th><th>Tipo / Designação</th><th>Ano Internato</th><th>Data</th><th>Júri (até 3)</th><th class="num">Classificação</th><th>Ações</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="7" class="empty-state">Sem avaliações registadas para estes filtros.</td></tr>') +
       '  </tbody></table></div>' +
       '</div>'
     );
@@ -325,7 +448,7 @@
 
       return (
         '<tr>' +
-        '<td class="col-person"><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(cMeta.short) + (m.internYear ? ' · ' + App.escapeHtml(m.internYear) : '') + '</small></td>' +
+        '<td class="col-person"><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(cMeta.short) + (m.internStartDate ? ' · Início ' + D.formatDatePT(m.internStartDate) : '') + '</small></td>' +
         cells.join('') +
         '</tr>'
       );
@@ -361,6 +484,7 @@
     var tabs = [
       { id: 'lista', label: 'Lista de Internos' },
       { id: 'estagios', label: 'Estágios & Rotações' },
+      { id: 'avaliacoes', label: 'Avaliações' },
       { id: 'mapa', label: 'Mapa Temporal (Gantt)' }
     ];
 
@@ -380,6 +504,7 @@
     var body = '';
     if (ui.subTab === 'lista') body = renderInternsListTab();
     else if (ui.subTab === 'estagios') body = renderRotationsTab();
+    else if (ui.subTab === 'avaliacoes') body = renderEvaluationsTab();
     else body = renderGanttTab();
 
     return '<div class="stack-md">' + renderKPIs() + tabBar + body + '</div>';
@@ -395,17 +520,17 @@
 
     var fltSec = container.querySelector('#int-flt-sector');
     var fltCat = container.querySelector('#int-flt-cat');
-    var fltYear = container.querySelector('#int-flt-year');
+    var fltSY = container.querySelector('#int-flt-startyear');
     var fltTutor = container.querySelector('#int-flt-tutor');
     var fltStatus = container.querySelector('#int-flt-status');
     var fltReset = container.querySelector('#int-flt-reset');
     if (fltSec) fltSec.addEventListener('change', function () { ui.filters.sector = fltSec.value; rerender(); });
     if (fltCat) fltCat.addEventListener('change', function () { ui.filters.category = fltCat.value; rerender(); });
-    if (fltYear) fltYear.addEventListener('change', function () { ui.filters.internYear = fltYear.value; rerender(); });
+    if (fltSY) fltSY.addEventListener('change', function () { ui.filters.startYear = fltSY.value; rerender(); });
     if (fltTutor) fltTutor.addEventListener('change', function () { ui.filters.tutorId = fltTutor.value; rerender(); });
     if (fltStatus) fltStatus.addEventListener('change', function () { ui.filters.status = fltStatus.value; rerender(); });
     if (fltReset) fltReset.addEventListener('click', function () {
-      ui.filters = { sector: 'ALL', category: 'ALL', internYear: 'ALL', tutorId: 'ALL', status: 'active' };
+      ui.filters = { sector: 'ALL', category: 'ALL', startYear: 'ALL', tutorId: 'ALL', status: 'active' };
       rerender();
     });
 
@@ -442,6 +567,12 @@
       });
     });
 
+    container.querySelectorAll('[data-add-eval-member]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        App.Modals.openEvaluationModal({ memberId: btn.getAttribute('data-add-eval-member') });
+      });
+    });
+
     var addRotBtn = container.querySelector('#btn-add-rotation');
     if (addRotBtn) addRotBtn.addEventListener('click', function () { App.Modals.openRotationModal({}); });
 
@@ -463,6 +594,27 @@
       });
     });
 
+    var addEvalBtn = container.querySelector('#btn-add-evaluation');
+    if (addEvalBtn) addEvalBtn.addEventListener('click', function () { App.Modals.openEvaluationModal({}); });
+
+    container.querySelectorAll('[data-edit-eval]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        App.Modals.openEvaluationModal({ evaluationId: btn.getAttribute('data-edit-eval') });
+      });
+    });
+
+    container.querySelectorAll('[data-del-eval]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        if (!global.confirm('Tem a certeza que pretende eliminar esta avaliação?')) return;
+        try {
+          await App.Store.deleteInternEvaluation(btn.getAttribute('data-del-eval'));
+          App.UI.toast('Avaliação eliminada.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    });
+
     var rSec = container.querySelector('#rot-flt-sector');
     var rMem = container.querySelector('#rot-flt-member');
     var rTyp = container.querySelector('#rot-flt-type');
@@ -471,6 +623,17 @@
     if (rMem) rMem.addEventListener('change', function () { ui.rotFilters.memberId = rMem.value; rerender(); });
     if (rTyp) rTyp.addEventListener('change', function () { ui.rotFilters.rotationType = rTyp.value; rerender(); });
     if (rYr) rYr.addEventListener('change', function () { ui.rotFilters.year = rYr.value; rerender(); });
+
+    var eSec = container.querySelector('#ev-flt-sector');
+    var eMem = container.querySelector('#ev-flt-member');
+    var eTyp = container.querySelector('#ev-flt-type');
+    var eResYr = container.querySelector('#ev-flt-resyear');
+    var eYr = container.querySelector('#ev-flt-year');
+    if (eSec) eSec.addEventListener('change', function () { ui.evalFilters.sector = eSec.value; rerender(); });
+    if (eMem) eMem.addEventListener('change', function () { ui.evalFilters.memberId = eMem.value; rerender(); });
+    if (eTyp) eTyp.addEventListener('change', function () { ui.evalFilters.evaluationType = eTyp.value; rerender(); });
+    if (eResYr) eResYr.addEventListener('change', function () { ui.evalFilters.residencyYear = eResYr.value; rerender(); });
+    if (eYr) eYr.addEventListener('change', function () { ui.evalFilters.year = eYr.value; rerender(); });
 
     var gPrev = container.querySelector('#int-gantt-prev');
     var gNext = container.querySelector('#int-gantt-next');
@@ -482,7 +645,7 @@
       expCsv.addEventListener('click', function () {
         var year = D.parseISO(D.todayISO()).getFullYear();
         var list = getFilteredInterns(ui.filters);
-        var headers = ['Nome', 'Email', 'Tipologia', 'Ano Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
+        var headers = ['Nome', 'Email', 'Tipologia', 'Data Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
         var rows = list.map(function (m) {
           var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
           var vac = App.Store.getMemberVacationBalance(m.id, year);
@@ -490,7 +653,7 @@
             App.formatMemberName(m),
             m.email || '',
             m.category,
-            m.internYear || '',
+            m.internStartDate ? D.formatDatePT(m.internStartDate) : '',
             m.sector,
             m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
             m.originService || '',
@@ -512,7 +675,7 @@
       expXlsx.addEventListener('click', async function () {
         try {
           var year = D.parseISO(D.todayISO()).getFullYear();
-          await App.XlsxExport.exportInternsXLSX(getFilteredInterns(ui.filters), getVisibleRotations(), formatFiltersSummary(), year);
+          await App.XlsxExport.exportInternsXLSX(getFilteredInterns(ui.filters), getVisibleRotations(), getVisibleEvaluations(), formatFiltersSummary(), year);
           App.UI.toast('Relatório de internos exportado para XLSX.', 'success');
         } catch (err) {
           App.UI.toast('Erro ao exportar XLSX: ' + err.message, 'error');
@@ -525,7 +688,7 @@
       expPdf.addEventListener('click', function () {
         try {
           var year = D.parseISO(D.todayISO()).getFullYear();
-          App.PdfExport.exportInternsPDF(getFilteredInterns(ui.filters), getVisibleRotations(), formatFiltersSummary(), year);
+          App.PdfExport.exportInternsPDF(getFilteredInterns(ui.filters), getVisibleRotations(), getVisibleEvaluations(), formatFiltersSummary(), year);
           App.UI.toast('PDF de internos gerado com sucesso.', 'success');
         } catch (err) {
           App.UI.toast('Erro ao gerar PDF: ' + err.message, 'error');

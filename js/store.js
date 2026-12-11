@@ -11,6 +11,7 @@
     members: [],
     absences: [],
     internRotations: [],
+    internEvaluations: [],
     anonMembers: [],
     anonAbsences: [],
     coverageRules: [],
@@ -38,6 +39,7 @@
         members: state.members,
         absences: state.absences,
         internRotations: state.internRotations,
+        internEvaluations: state.internEvaluations,
         coverageRules: state.coverageRules,
         settings: state.settings,
         demoUserId: state.demoUserId
@@ -68,6 +70,7 @@
       stayStartDate: m.stayStartDate || null,
       stayEndDate: m.stayEndDate || null,
       internYear: m.internYear || '',
+      internStartDate: m.internStartDate || null,
       tutorId: m.tutorId || null,
       originService: m.originService || '',
       trainingNotes: m.trainingNotes || ''
@@ -83,6 +86,7 @@
           state.members = parsed.members.map(normalizeMember);
           state.absences = parsed.absences || [];
           state.internRotations = parsed.internRotations || [];
+          state.internEvaluations = parsed.internEvaluations || [];
           state.coverageRules = parsed.coverageRules || [];
           state.settings = parsed.settings || { customHolidays: [], alertOnlyWorkingDays: true };
           state.demoUserId = parsed.demoUserId || (parsed.members[0] && parsed.members[0].id) || null;
@@ -96,6 +100,7 @@
     state.members = empty.members;
     state.absences = empty.absences;
     state.internRotations = empty.internRotations || [];
+    state.internEvaluations = empty.internEvaluations || [];
     state.anonMembers = [];
     state.anonAbsences = [];
     state.coverageRules = empty.coverageRules;
@@ -141,6 +146,7 @@
     state.members = (data.members || []).map(normalizeMember);
     state.absences = data.absences;
     state.internRotations = data.internRotations || [];
+    state.internEvaluations = data.internEvaluations || [];
     state.anonMembers = data.anonMembers || [];
     state.anonAbsences = data.anonAbsences || [];
     state.coverageRules = data.coverageRules;
@@ -290,6 +296,9 @@
         return !!(m && m.role !== 'coordenador' && m.sector === user.sector);
       }
       return false;
+    },
+    canManageEvaluation: function (memberId) {
+      return Permissions.canManageRotation(memberId);
     },
     getAllowedTargetMembers: function () {
       var user = getCurrentUser();
@@ -515,6 +524,7 @@
       stayStartDate: stayStart || null,
       stayEndDate: stayEnd || null,
       internYear: payload.internYear !== undefined ? String(payload.internYear || '').trim() : (prev ? prev.internYear : ''),
+      internStartDate: payload.internStartDate !== undefined ? (payload.internStartDate || null) : (prev ? prev.internStartDate : null),
       tutorId: payload.tutorId !== undefined ? (payload.tutorId || null) : (prev ? prev.tutorId : null),
       originService: payload.originService !== undefined ? String(payload.originService || '').trim() : (prev ? prev.originService : ''),
       trainingNotes: payload.trainingNotes !== undefined ? String(payload.trainingNotes || '').trim() : (prev ? prev.trainingNotes : ''),
@@ -559,6 +569,7 @@
     });
     state.absences = state.absences.filter(function (a) { return a.memberId !== id; });
     state.internRotations = state.internRotations.filter(function (r) { return r.memberId !== id; });
+    state.internEvaluations = state.internEvaluations.filter(function (e) { return e.memberId !== id; });
     if (state.demoUserId === id) {
       state.demoUserId = (state.members[0] && state.members[0].id) || null;
     }
@@ -657,6 +668,83 @@
       await App.Cloud.deleteInternRotation(id);
     }
     state.internRotations = state.internRotations.filter(function (r) { return r.id !== id; });
+    state.internEvaluations.forEach(function (ev) {
+      if (ev.rotationId === id) ev.rotationId = null;
+    });
+    saveLocal();
+    notify();
+  }
+
+  async function saveInternEvaluation(payload) {
+    if (!payload.memberId || !Permissions.canManageEvaluation(payload.memberId)) {
+      throw new Error('Sem permissão para registar avaliações deste interno.');
+    }
+    var member = getMemberById(payload.memberId);
+    if (!member || !App.isInternMember(member)) {
+      throw new Error('O elemento selecionado não é um interno.');
+    }
+    if (!payload.evaluationDate) {
+      throw new Error('A data da avaliação é obrigatória.');
+    }
+    var rawScore = String(payload.score != null ? payload.score : '').replace(',', '.');
+    var scoreNum = Math.round(Number(rawScore) * 10) / 10;
+    if (isNaN(scoreNum) || scoreNum < 1 || scoreNum > 20) {
+      throw new Error('A classificação deve estar entre 1,0 e 20,0 valores.');
+    }
+
+    var isMI = App.isInternalMedicineIFE(member);
+    var evType = payload.evaluationType;
+    var residencyYear = '';
+    if (isMI) {
+      if (evType !== 'anual' && evType !== 'estagio_externo') {
+        throw new Error('Para IFE de Medicina Interna, selecione Avaliação Anual ou de Estágio Externo.');
+      }
+      residencyYear = (payload.residencyYear || '').trim();
+      if (!residencyYear) {
+        throw new Error('Selecione o ano do internato a que respeita a avaliação.');
+      }
+    } else {
+      evType = 'estagio';
+      residencyYear = '';
+    }
+
+    var record = {
+      id: payload.id || App.uuid(),
+      memberId: payload.memberId,
+      evaluationType: evType,
+      residencyYear: residencyYear,
+      rotationId: payload.rotationId || null,
+      subject: (payload.subject || '').trim(),
+      evaluationDate: payload.evaluationDate,
+      juryMember1: (payload.juryMember1 || '').trim(),
+      juryMember2: (payload.juryMember2 || '').trim(),
+      juryMember3: (payload.juryMember3 || '').trim(),
+      score: scoreNum,
+      notes: (payload.notes || '').trim()
+    };
+
+    if (state.mode === 'cloud') {
+      record = await App.Cloud.upsertInternEvaluation(record);
+    }
+    var idx = state.internEvaluations.findIndex(function (e) { return e.id === record.id; });
+    if (idx >= 0) state.internEvaluations[idx] = record;
+    else state.internEvaluations.unshift(record);
+
+    saveLocal();
+    notify();
+    return record;
+  }
+
+  async function deleteInternEvaluation(id) {
+    var existing = state.internEvaluations.find(function (e) { return e.id === id; });
+    if (!existing) throw new Error('Avaliação não encontrada.');
+    if (!Permissions.canManageEvaluation(existing.memberId)) {
+      throw new Error('Sem permissão para eliminar esta avaliação.');
+    }
+    if (state.mode === 'cloud') {
+      await App.Cloud.deleteInternEvaluation(id);
+    }
+    state.internEvaluations = state.internEvaluations.filter(function (e) { return e.id !== id; });
     saveLocal();
     notify();
   }
@@ -767,6 +855,7 @@
     state.members = empty.members;
     state.absences = empty.absences;
     state.internRotations = empty.internRotations || [];
+    state.internEvaluations = empty.internEvaluations || [];
     state.anonMembers = [];
     state.anonAbsences = [];
     state.coverageRules = empty.coverageRules;
@@ -783,6 +872,7 @@
       members: state.members,
       absences: state.absences,
       internRotations: state.internRotations,
+      internEvaluations: state.internEvaluations,
       coverageRules: state.coverageRules,
       settings: state.settings
     }, null, 2);
@@ -799,6 +889,7 @@
     state.members = parsed.members.map(normalizeMember);
     state.absences = parsed.absences;
     state.internRotations = parsed.internRotations || [];
+    state.internEvaluations = parsed.internEvaluations || [];
     state.coverageRules = parsed.coverageRules || state.coverageRules;
     state.settings = parsed.settings || state.settings;
     state.demoUserId = (parsed.members[0] && parsed.members[0].id) || state.demoUserId;
@@ -1402,6 +1493,8 @@
     deleteMember: deleteMember,
     saveInternRotation: saveInternRotation,
     deleteInternRotation: deleteInternRotation,
+    saveInternEvaluation: saveInternEvaluation,
+    deleteInternEvaluation: deleteInternEvaluation,
     getInterns: getInterns,
     importTeamMembers: importTeamMembers,
     saveCoverageRule: saveCoverageRule,

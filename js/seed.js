@@ -8,6 +8,7 @@
       members: [],
       absences: [],
       internRotations: [],
+      internEvaluations: [],
       coverageRules: [],
       settings: {
         customHolidays: [],
