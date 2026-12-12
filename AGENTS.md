@@ -17,3 +17,9 @@ Sempre que a versão evoluir, atualizar obrigatoriamente em conjunto:
 3. `sw.js` → `CACHE_NAME` (incrementar `gestao-pessoas-v<N>` sempre que houver alterações nos ficheiros Web/PWA para garantir atualização automática dos clientes).
 
 *(Alterações exclusivamente a ficheiros de metadados/regras do repositório, como este `AGENTS.md`, não exigem incremento da versão da aplicação.)*
+
+## Arquivo de Executáveis de Versões Anteriores (`desktop/dist/Versoes_anteriores`)
+
+- Antes de gerar novos executáveis Windows (`npm --prefix desktop run build:win`, `build:win:installer` ou `build:win:portable`), o script `desktop/archive-previous-dist.js` move automaticamente os executáveis de versões anteriores presentes em `desktop/dist/` para `desktop/dist/Versoes_anteriores/v<versao>/` (renomeando `Gestao-de-Pessoas-Portable.exe` para `Gestao-de-Pessoas-Portable-<versao>.exe`).
+- Nunca apagar manualmente os executáveis de versões anteriores em `desktop/dist/` antes de compilar uma nova versão.
+- Recompilações da mesma versão mantêm os executáveis atuais em `desktop/dist/`.

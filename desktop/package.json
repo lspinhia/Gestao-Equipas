@@ -1,16 +1,17 @@
 {
   "name": "gestao-de-pessoas-desktop",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Gestão de Pessoas — Aplicação Desktop Windows",
   "author": "Luís Filipe Pereira dos Santos Pinheiro",
   "main": "main.js",
   "private": true,
   "scripts": {
+    "archive-prev": "node archive-previous-dist.js",
     "sync-web": "node sync-web.js",
     "start": "node sync-web.js && electron .",
-    "build:win:installer": "node sync-web.js && electron-builder --win nsis",
-    "build:win:portable": "node sync-web.js && electron-builder --win portable",
-    "build:win": "node sync-web.js && electron-builder --win nsis portable"
+    "build:win:installer": "node archive-previous-dist.js && node sync-web.js && electron-builder --win nsis",
+    "build:win:portable": "node archive-previous-dist.js && node sync-web.js && electron-builder --win portable",
+    "build:win": "node archive-previous-dist.js && node sync-web.js && electron-builder --win nsis portable"
   },
   "devDependencies": {
     "electron": "^35.0.0",
