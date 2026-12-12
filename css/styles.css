@@ -2215,6 +2215,158 @@ textarea {
   border-style: dashed;
 }
 
+/* Sub-agrupamentos enroláveis na Matriz Mensal por Pessoa */
+.mp-group-row,
+.mp-subgroup-row {
+  cursor: pointer;
+  user-select: none;
+}
+
+.month-person-table tr.mp-group-row td.mp-group-cell,
+.month-person-table tr.mp-group-row td.mp-group-fill {
+  background: var(--surface-muted) !important;
+  font-weight: 700;
+  color: var(--text-strong);
+  border-top: 2px solid var(--border-strong);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.month-person-table tr.mp-group-row:hover td.mp-group-cell,
+.month-person-table tr.mp-group-row:hover td.mp-group-fill {
+  background: var(--ghost-hover) !important;
+}
+
+.month-person-table tr.mp-subgroup-row td.mp-subgroup-cell,
+.month-person-table tr.mp-subgroup-row td.mp-subgroup-fill {
+  background: var(--surface-alt) !important;
+  font-weight: 600;
+  color: var(--text);
+  padding: 5px 10px 5px 24px;
+  text-align: left;
+}
+
+.month-person-table tr.mp-subgroup-row td.mp-subgroup-cell {
+  box-shadow: inset 3px 0 0 var(--primary), 2px 0 6px rgba(15, 23, 42, 0.05);
+}
+
+.month-person-table tr.mp-subgroup-row:hover td.mp-subgroup-cell,
+.month-person-table tr.mp-subgroup-row:hover td.mp-subgroup-fill {
+  background: var(--ghost-hover) !important;
+}
+
+.mp-group-chevron {
+  display: inline-block;
+  width: 14px;
+  font-size: 12px;
+  color: var(--primary);
+}
+
+.mp-group-count {
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-light);
+  margin-left: 4px;
+}
+
+/* Links interativos de mês (Vista Anual) e pessoa (Calendários) */
+.month-jump-btn,
+.gantt-month-jump-btn {
+  background: none;
+  border: none;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.month-jump-btn:hover,
+.gantt-month-jump-btn:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.gantt-month-head {
+  padding: 4px 4px !important;
+}
+
+.member-name-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.member-name-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+/* Barra e botão de remoção de filtros nas sub-secções de Calendários */
+.btn-filter-clear.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn-filter-clear.active:hover:not(:disabled) {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.active-filters-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.active-filters-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+.active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.active-filter-chip:hover {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.active-filter-chip .chip-close {
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
 /* Ícone Área Cool abaixo do Modo de Dados */
 .sidebar-brand-badge {
   margin-top: 16px;

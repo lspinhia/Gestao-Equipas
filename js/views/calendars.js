@@ -13,6 +13,7 @@
     annualMode: 'heatmap', // 'heatmap' | 'gantt'
     weeklyGroupBy: 'sector', // 'sector' | 'category'
     monthlyGroupBy: 'sector', // 'sector' | 'category'
+    monthlyCollapsed: {},
     anchorDate: D.todayISO(),
     filters: {
       sectors: ALL_SECTOR_IDS.slice(),
@@ -45,6 +46,117 @@
       category: ui.filters.category,
       memberId: ui.filters.memberId
     };
+  }
+
+  function renderMemberLink(member) {
+    var displayName = App.formatMemberName(member);
+    return (
+      '<button type="button" class="member-name-link" data-open-member-list="' + App.escapeHtml(member.id) + '" ' +
+      'title="' + App.escapeHtml('Ver lista de ausências de ' + displayName) + '">' +
+      App.escapeHtml(displayName) +
+      '</button>'
+    );
+  }
+
+  function getActiveFilterChips() {
+    var chips = [];
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var activeSectors = getNormalizedSectorsFilter();
+    if (visibleSectors.length > 1 && activeSectors.length !== visibleSectors.length) {
+      var secLabel = activeSectors.length === 0 ? 'Nenhum' : activeSectors.join(', ');
+      chips.push({ key: 'sectors', label: 'Sectores: ' + secLabel });
+    }
+    if (ui.filters.category !== 'ALL') {
+      var cMeta = App.getCategoryMeta(ui.filters.category);
+      chips.push({ key: 'category', label: 'Categoria: ' + cMeta.label });
+    }
+    if (ui.filters.memberId !== 'ALL') {
+      var membersList = (App.Store.getState && App.Store.getState().members) || [];
+      var mFound = membersList.find(function (m) { return m.id === ui.filters.memberId; });
+      var mLabel = mFound ? App.formatMemberName(mFound) : ui.filters.memberId;
+      chips.push({ key: 'member', label: 'Pessoa: ' + mLabel });
+    }
+    if (ui.filters.reason !== 'ALL') {
+      var rMeta = App.getReasonMeta(ui.filters.reason);
+      chips.push({ key: 'reason', label: 'Razão: ' + rMeta.label });
+    }
+    if (!ui.filters.includePending) {
+      chips.push({ key: 'pending', label: 'Sem pendentes' });
+    }
+    if (ui.subView === 'lista' && ui.listSearch && ui.listSearch.trim()) {
+      chips.push({ key: 'search', label: 'Pesquisa: "' + ui.listSearch.trim() + '"' });
+    }
+    return chips;
+  }
+
+  function resetAllFilters() {
+    ui.filters = {
+      sectors: getVisibleSectorIds(),
+      category: 'ALL',
+      memberId: 'ALL',
+      reason: 'ALL',
+      includePending: true
+    };
+    ui.listSearch = '';
+  }
+
+  function clearSingleFilter(key) {
+    if (key === 'sectors') ui.filters.sectors = getVisibleSectorIds();
+    else if (key === 'category') ui.filters.category = 'ALL';
+    else if (key === 'member') ui.filters.memberId = 'ALL';
+    else if (key === 'reason') ui.filters.reason = 'ALL';
+    else if (key === 'pending') ui.filters.includePending = true;
+    else if (key === 'search') ui.listSearch = '';
+  }
+
+  function renderClearFiltersButton() {
+    var chips = getActiveFilterChips();
+    var count = chips.length;
+    var hasFilters = count > 0;
+    return (
+      '<button type="button" class="btn ' + (hasFilters ? 'btn-filter-clear active' : 'btn-ghost') + ' btn-sm no-print" ' +
+      'data-clear-filters="all"' + (hasFilters ? '' : ' disabled') + ' ' +
+      'title="' + (hasFilters ? 'Remover todos os filtros ativos (sectores, categorias, pessoas, razão)' : 'Sem filtros ativos') + '">' +
+      '✕ Remover filtros' + (hasFilters ? ' (' + count + ')' : '') +
+      '</button>'
+    );
+  }
+
+  function renderActiveFiltersChipsOnly() {
+    var chips = getActiveFilterChips();
+    if (chips.length === 0) return '';
+    var chipsHtml = chips.map(function (ch) {
+      return (
+        '<button type="button" class="active-filter-chip" data-clear-filter="' + App.escapeHtml(ch.key) + '" title="Remover este filtro">' +
+        '<span>' + App.escapeHtml(ch.label) + '</span>' +
+        '<span class="chip-close" aria-hidden="true">✕</span>' +
+        '</button>'
+      );
+    }).join('');
+    return (
+      '<div class="active-filters-strip no-print">' +
+      '  <span class="active-filters-label">Filtros ativos:</span>' +
+      chipsHtml +
+      '</div>'
+    );
+  }
+
+  function openMemberInList(memberId) {
+    if (!memberId) return;
+    var state = App.Store.getState();
+    var member = (state.members || []).find(function (m) { return m.id === memberId; });
+    if (member) {
+      var visibleIds = getVisibleSectorIds();
+      if (visibleIds.indexOf(member.sector) >= 0 && ui.filters.sectors.indexOf(member.sector) < 0) {
+        ui.filters.sectors = ui.filters.sectors.concat([member.sector]);
+      }
+      if (ui.filters.category !== 'ALL' && ui.filters.category !== member.category) {
+        ui.filters.category = 'ALL';
+      }
+    }
+    ui.filters.memberId = memberId;
+    ui.listSearch = '';
+    ui.subView = 'lista';
   }
 
   function renderBadgesForAbsence(absence, member) {
@@ -155,7 +267,7 @@
       '      <select class="input-select" id="flt-member" aria-label="Filtrar por pessoa">' + memberOpts + '</select>' +
       '      <select class="input-select" id="flt-reason" aria-label="Filtrar por razão">' + reasonOpts + '</select>' +
       '      <label class="checkbox-label" data-tooltip="Inclui pedidos pendentes de aprovação nos calendários e no cálculo de presenças."><input type="checkbox" id="flt-pending"' + (ui.filters.includePending ? ' checked' : '') + '> Incluir pendentes</label>' +
-      '      <button type="button" class="btn btn-ghost btn-sm" id="flt-reset">Limpar</button>' +
+      '      <button type="button" class="btn btn-ghost btn-sm" id="flt-reset">Remover filtros</button>' +
       '    </div>' +
       '  </div>' +
       '  <div class="legend-bar">' + legend + '<span class="legend-item">· <strong>M</strong>=Manhã · <strong>T</strong>=Tarde · ⏳=Pendente · <span class="dot" style="background:var(--danger)"></span>Alerta cobertura</span></div>' +
@@ -168,14 +280,22 @@
     var today = D.todayISO();
     var members = App.Store.filterMembers(getActiveFilterObj(), { start: year + '-01-01', end: year + '-12-31' });
 
+    var hintText = ui.annualMode === 'gantt'
+      ? 'Clique no mês para abrir a vista mensal ou numa pessoa para ver a sua lista de ausências'
+      : 'Clique no nome do mês para abrir a vista mensal ou num dia para o detalhe diário';
+
     var subToggle = (
       '<div class="card-header" style="margin-bottom:0;">' +
       '  <div class="segmented">' +
       '    <button type="button" class="segmented-btn' + (ui.annualMode === 'heatmap' ? ' active' : '') + '" data-annual-mode="heatmap" data-tooltip="Mapa anual de calor: intensidade de cor indica o número de ausências em cada dia.">Mapa Anual (12 Meses)</button>' +
       '    <button type="button" class="segmented-btn' + (ui.annualMode === 'gantt' ? ' active' : '') + '" data-annual-mode="gantt" data-tooltip="Linha temporal mensal por pessoa ao longo de todo o ano.">Linha Temporal por Pessoa</button>' +
       '  </div>' +
-      '  <span style="font-size:12px;color:var(--text-light);">Clique em qualquer dia para abrir o detalhe diário</span>' +
-      '</div>'
+      '  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+      '    <span style="font-size:12px;color:var(--text-light);">' + hintText + '</span>' +
+      renderClearFiltersButton() +
+      '  </div>' +
+      '</div>' +
+      renderActiveFiltersChipsOnly()
     );
 
     if (ui.annualMode === 'gantt') {
@@ -188,7 +308,10 @@
         return a.endDate >= yearStart && a.startDate <= yearEnd;
       });
 
-      var headerMonths = D.MONTH_SHORT.map(function (m) { return '<th>' + m + '</th>'; }).join('');
+      var headerMonths = D.MONTH_SHORT.map(function (m, idx) {
+        var monthIso = year + '-' + D.pad2(idx + 1) + '-01';
+        return '<th class="gantt-month-head"><button type="button" class="gantt-month-jump-btn" data-open-month="' + monthIso + '" title="' + App.escapeHtml('Abrir vista mensal de ' + D.MONTH_NAMES[idx] + ' ' + year) + '">' + App.escapeHtml(m) + '</button></th>';
+      }).join('');
       var rowsHtml = members.map(function (m) {
         var mAbs = allAbsences.filter(function (a) { return a.memberId === m.id; });
         var monthCells = [];
@@ -204,7 +327,7 @@
         }
         return (
           '<tr>' +
-          '<td class="col-person"><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + '</small></td>' +
+          '<td class="col-person">' + renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + '</small></td>' +
           monthCells.join('') +
           '</tr>'
         );
@@ -254,9 +377,10 @@
         var tip = D.formatDatePT(iso) + (snap.holiday ? ' (' + snap.holiday.name + ')' : '') + ' · Presentes: ' + D.formatNumberPT(snap.totals.presentFTE) + '/' + snap.totals.total;
         dayCells.push('<button type="button" class="' + cls.join(' ') + '" data-open-day="' + iso + '" title="' + App.escapeHtml(tip) + '">' + d + alertDot + '</button>');
       }
+      var monthIso = year + '-' + D.pad2(mIdx + 1) + '-01';
       monthsHtml.push(
         '<div class="mini-month">' +
-        '  <div class="mini-month-title"><span>' + D.MONTH_NAMES[mIdx] + '</span><small style="color:var(--text-light);font-weight:500;">' + absMonthCount + ' aus.</small></div>' +
+        '  <div class="mini-month-title"><button type="button" class="month-jump-btn" data-open-month="' + monthIso + '" title="' + App.escapeHtml('Abrir vista mensal de ' + D.MONTH_NAMES[mIdx] + ' ' + year) + '">' + App.escapeHtml(D.MONTH_NAMES[mIdx]) + '</button><small style="color:var(--text-light);font-weight:500;">' + absMonthCount + ' aus.</small></div>' +
         '  <div class="mini-weekdays">' + D.WEEKDAYS_MON_SHORT.map(function (w) { return '<span>' + w.slice(0, 1) + '</span>'; }).join('') + '</div>' +
         '  <div class="mini-days">' + dayCells.join('') + '</div>' +
         '</div>'
@@ -329,9 +453,16 @@
     }).join('');
 
     return (
-      '<div class="month-grid-wrap">' +
-      '  <div class="month-weekdays">' + D.WEEKDAYS_MON_FULL.map(function (w) { return '<div>' + w + '</div>'; }).join('') + '</div>' +
-      '  <div class="month-days">' + cellsHtml + '</div>' +
+      '<div class="stack-md">' +
+      '  <div class="card-header" style="margin-bottom:0;">' +
+      '    <span style="font-size:12px;color:var(--text-light);">Clique num dia para ver o detalhe diário ou numa ausência para editar</span>' +
+      renderClearFiltersButton() +
+      '  </div>' +
+      renderActiveFiltersChipsOnly() +
+      '  <div class="month-grid-wrap">' +
+      '    <div class="month-weekdays">' + D.WEEKDAYS_MON_FULL.map(function (w) { return '<div>' + w + '</div>'; }).join('') + '</div>' +
+      '    <div class="month-days">' + cellsHtml + '</div>' +
+      '  </div>' +
       '</div>'
     );
   }
@@ -405,81 +536,148 @@
       });
     });
 
-    var mpGroups = ui.monthlyGroupBy === 'sector'
-      ? App.Store.Permissions.getVisibleSectors().map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
-      : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; });
+    var isBySector = ui.monthlyGroupBy === 'sector';
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var topDefs = isBySector
+      ? visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label, meta: s, kind: 'sector' }; })
+      : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label, meta: c, kind: 'category' }; });
+    var subDefs = isBySector
+      ? App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label, meta: c, kind: 'category' }; })
+      : visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label, meta: s, kind: 'sector' }; });
 
     var mpRows = [];
-    mpGroups.forEach(function (grp) {
-      var grpMembers = members.filter(function (m) {
-        return ui.monthlyGroupBy === 'sector' ? m.sector === grp.id : m.category === grp.id;
+    var topKeys = [];
+    var subKeys = [];
+
+    topDefs.forEach(function (top) {
+      var topMembers = members.filter(function (m) {
+        return isBySector ? m.sector === top.id : m.category === top.id;
       });
-      if (grpMembers.length === 0) return;
+      if (topMembers.length === 0) return;
 
-      mpRows.push('<tr class="week-group-row"><td colspan="' + (numDays + 1) + '">' + App.escapeHtml(grp.label) + ' (' + grpMembers.length + ')</td></tr>');
+      var topKey = ui.monthlyGroupBy + ':top:' + top.id;
+      topKeys.push(topKey);
+      var isTopCollapsed = !!ui.monthlyCollapsed[topKey];
 
-      grpMembers.forEach(function (m) {
-        var memberDisplay = App.formatMemberName(m);
-        var canCreate = App.Store.Permissions.canCreateForMember(m.id);
-        var dayCells = data.days.map(function (iso, idx) {
-          var snap = data.snapshots[idx];
-          if (!App.Store.isMemberActiveOnDate(m, iso)) {
-            return '<td class="mp-cell outside-stay" data-tooltip="Fora do período de permanência">—</td>';
-          }
+      var topBadge = top.kind === 'sector'
+        ? '<span class="badge" style="background:' + top.meta.bg + ';color:' + top.meta.color + ';">' + App.escapeHtml(top.label) + '</span>'
+        : '<span class="dot" style="background:' + top.meta.color + ';margin-right:6px;"></span><span>' + App.escapeHtml(top.label) + '</span>';
 
-          var tdCls = ['mp-cell'];
-          if (iso === today) tdCls.push('today');
-          if (snap.holiday) tdCls.push('holiday');
-          else if (snap.isWeekend) tdCls.push('weekend');
+      mpRows.push(
+        '<tr class="mp-group-row" data-mp-toggle="' + App.escapeHtml(topKey) + '" role="button" tabindex="0" aria-expanded="' + (!isTopCollapsed ? 'true' : 'false') + '">' +
+        '<td class="col-member mp-group-cell">' +
+        '  <span class="mp-group-chevron">' + (isTopCollapsed ? '▸' : '▾') + '</span> ' +
+        topBadge +
+        '  <span class="mp-group-count">(' + topMembers.length + ')</span>' +
+        '</td>' +
+        '<td colspan="' + numDays + '" class="mp-group-fill"></td>' +
+        '</tr>'
+      );
 
-          var mAbs = absByMemberDay[m.id + '|' + iso] || [];
-          if (mAbs.length > 0) {
-            var ab = mAbs[0];
-            var rMeta = App.getReasonMeta(ab.reason);
-            var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
-            var sMeta = App.CONFIG.STATUSES[ab.status] || App.CONFIG.STATUSES.pendente;
-            var badgeTxt = ab.status === 'pendente' ? '⏳' : (pMeta.short || rMeta.label.slice(0, 1).toUpperCase());
-            var tipTxt = memberDisplay + ' · ' + D.formatDatePT(iso) + ' · ' + rMeta.label + ' (' + pMeta.label + ') · ' + sMeta.label + (mAbs.length > 1 ? ' (+' + (mAbs.length - 1) + ')' : '');
-            return (
-              '<td class="' + tdCls.join(' ') + '">' +
-              '<span class="mp-absence-pill' + (ab.status === 'pendente' ? ' pending' : '') + '" ' +
-              'data-absence-id="' + App.escapeHtml(ab.id) + '" ' +
-              'data-tooltip="' + App.escapeHtml(tipTxt) + '" ' +
-              'style="background:' + rMeta.bg + ';color:' + rMeta.text + ';border-color:' + rMeta.color + ';">' +
-              App.escapeHtml(badgeTxt) +
-              '</span></td>'
-            );
-          }
+      subDefs.forEach(function (sub) {
+        var subMembers = topMembers.filter(function (m) {
+          return isBySector ? m.category === sub.id : m.sector === sub.id;
+        });
+        if (subMembers.length === 0) return;
 
-          var selectAttrs = '';
-          if (canCreate) {
-            tdCls.push('mp-selectable');
-            selectAttrs = ' data-mp-member="' + App.escapeHtml(m.id) + '" data-mp-date="' + iso + '" data-tooltip="' + App.escapeHtml(memberDisplay + ' · ' + D.formatDatePT(iso) + ' — Clique ou arraste para registar ausência') + '"';
-          }
-          return '<td class="' + tdCls.join(' ') + '"' + selectAttrs + '></td>';
-        }).join('');
+        var subKey = ui.monthlyGroupBy + ':sub:' + top.id + '|' + sub.id;
+        subKeys.push(subKey);
+        if (isTopCollapsed) return;
+
+        var isSubCollapsed = !!ui.monthlyCollapsed[subKey];
+        var subBadge = sub.kind === 'sector'
+          ? '<span class="badge" style="background:' + sub.meta.bg + ';color:' + sub.meta.color + ';">' + App.escapeHtml(sub.label) + '</span>'
+          : '<span class="dot" style="background:' + sub.meta.color + ';margin-right:6px;"></span><span>' + App.escapeHtml(sub.label) + '</span>';
 
         mpRows.push(
-          '<tr>' +
-          '<td class="col-member"><strong>' + App.escapeHtml(memberDisplay) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + '</small></td>' +
-          dayCells +
+          '<tr class="mp-subgroup-row" data-mp-toggle="' + App.escapeHtml(subKey) + '" role="button" tabindex="0" aria-expanded="' + (!isSubCollapsed ? 'true' : 'false') + '">' +
+          '<td class="col-member mp-subgroup-cell">' +
+          '  <span class="mp-group-chevron">' + (isSubCollapsed ? '▸' : '▾') + '</span> ' +
+          subBadge +
+          '  <span class="mp-group-count">(' + subMembers.length + ')</span>' +
+          '</td>' +
+          '<td colspan="' + numDays + '" class="mp-subgroup-fill"></td>' +
           '</tr>'
         );
+
+        if (isSubCollapsed) return;
+
+        subMembers.forEach(function (m) {
+          var memberDisplay = App.formatMemberName(m);
+          var canCreate = App.Store.Permissions.canCreateForMember(m.id);
+          var dayCells = data.days.map(function (iso, idx) {
+            var snap = data.snapshots[idx];
+            if (!App.Store.isMemberActiveOnDate(m, iso)) {
+              return '<td class="mp-cell outside-stay" data-tooltip="Fora do período de permanência">—</td>';
+            }
+
+            var tdCls = ['mp-cell'];
+            if (iso === today) tdCls.push('today');
+            if (snap.holiday) tdCls.push('holiday');
+            else if (snap.isWeekend) tdCls.push('weekend');
+
+            var mAbs = absByMemberDay[m.id + '|' + iso] || [];
+            if (mAbs.length > 0) {
+              var ab = mAbs[0];
+              var rMeta = App.getReasonMeta(ab.reason);
+              var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
+              var sMeta = App.CONFIG.STATUSES[ab.status] || App.CONFIG.STATUSES.pendente;
+              var badgeTxt = ab.status === 'pendente' ? '⏳' : (pMeta.short || rMeta.label.slice(0, 1).toUpperCase());
+              var tipTxt = memberDisplay + ' · ' + D.formatDatePT(iso) + ' · ' + rMeta.label + ' (' + pMeta.label + ') · ' + sMeta.label + (mAbs.length > 1 ? ' (+' + (mAbs.length - 1) + ')' : '');
+              return (
+                '<td class="' + tdCls.join(' ') + '">' +
+                '<span class="mp-absence-pill' + (ab.status === 'pendente' ? ' pending' : '') + '" ' +
+                'data-absence-id="' + App.escapeHtml(ab.id) + '" ' +
+                'data-tooltip="' + App.escapeHtml(tipTxt) + '" ' +
+                'style="background:' + rMeta.bg + ';color:' + rMeta.text + ';border-color:' + rMeta.color + ';">' +
+                App.escapeHtml(badgeTxt) +
+                '</span></td>'
+              );
+            }
+
+            var selectAttrs = '';
+            if (canCreate) {
+              tdCls.push('mp-selectable');
+              selectAttrs = ' data-mp-member="' + App.escapeHtml(m.id) + '" data-mp-date="' + iso + '" data-tooltip="' + App.escapeHtml(memberDisplay + ' · ' + D.formatDatePT(iso) + ' — Clique ou arraste para registar ausência') + '"';
+            }
+            return '<td class="' + tdCls.join(' ') + '"' + selectAttrs + '></td>';
+          }).join('');
+
+          mpRows.push(
+            '<tr>' +
+            '<td class="col-member">' + renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + '</small></td>' +
+            dayCells +
+            '</tr>'
+          );
+        });
       });
     });
+
+    var allMpCollapsed = topKeys.length > 0 && (
+      topKeys.every(function (k) { return !!ui.monthlyCollapsed[k]; }) ||
+      (subKeys.length > 0 && subKeys.every(function (k) { return !!ui.monthlyCollapsed[k]; }))
+    );
+    var toggleAllMpBtn = topKeys.length > 0
+      ? '<button type="button" class="btn btn-ghost btn-sm" id="mp-toggle-all" data-all-collapsed="' + (allMpCollapsed ? '1' : '0') + '" data-top-keys="' + App.escapeHtml(JSON.stringify(topKeys)) + '" data-sub-keys="' + App.escapeHtml(JSON.stringify(subKeys)) + '">' + (allMpCollapsed ? 'Expandir todos' : 'Recolher todos') + '</button>'
+      : '';
 
     var personMatrixSection = (
       '<div class="card">' +
       '  <div class="card-header" style="margin-bottom:10px;">' +
       '    <div>' +
       '      <h3 class="card-title">Matriz Mensal por Pessoa</h3>' +
-      '      <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Clique num quadrado ou arraste ao longo de vários dias numa linha para criar uma ausência.</div>' +
+      '      <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Clique num quadrado ou arraste ao longo de vários dias numa linha para criar uma ausência. Clique num grupo para enrolar/desenrolar.</div>' +
       '    </div>' +
-      '    <div class="segmented no-print">' +
-      '      <button type="button" class="segmented-btn' + (ui.monthlyGroupBy === 'sector' ? ' active' : '') + '" data-month-group="sector">Agrupar por Sector</button>' +
-      '      <button type="button" class="segmented-btn' + (ui.monthlyGroupBy === 'category' ? ' active' : '') + '" data-month-group="category">Agrupar por Categoria</button>' +
+      '    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;" class="no-print">' +
+      '      <div class="segmented">' +
+      '        <button type="button" class="segmented-btn' + (ui.monthlyGroupBy === 'sector' ? ' active' : '') + '" data-month-group="sector">Agrupar por Sector</button>' +
+      '        <button type="button" class="segmented-btn' + (ui.monthlyGroupBy === 'category' ? ' active' : '') + '" data-month-group="category">Agrupar por Categoria</button>' +
+      '      </div>' +
+      toggleAllMpBtn +
+      renderClearFiltersButton() +
       '    </div>' +
       '  </div>' +
+      renderActiveFiltersChipsOnly() +
       '  <div class="summary-matrix-wrap"><table class="month-person-table">' +
       '    <thead><tr><th class="col-member">Pessoa</th>' + headCols + '</tr></thead>' +
       '    <tbody>' + (mpRows.join('') || '<tr><td colspan="' + (numDays + 1) + '" class="empty-state">Sem membros para mostrar. Adicione elementos na aba Equipa ou ajuste os filtros.</td></tr>') + '</tbody>' +
@@ -604,8 +802,12 @@
       '    <button type="button" class="segmented-btn' + (ui.weeklyGroupBy === 'sector' ? ' active' : '') + '" data-week-group="sector">Agrupar por Sector</button>' +
       '    <button type="button" class="segmented-btn' + (ui.weeklyGroupBy === 'category' ? ' active' : '') + '" data-week-group="category">Agrupar por Categoria</button>' +
       '  </div>' +
-      '  <span style="font-size:12px;color:var(--text-light);">Clique numa célula para registar ou consultar ausência</span>' +
-      '</div>'
+      '  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+      '    <span style="font-size:12px;color:var(--text-light);">Clique numa célula para registar ou consultar ausência</span>' +
+      renderClearFiltersButton() +
+      '  </div>' +
+      '</div>' +
+      renderActiveFiltersChipsOnly()
     );
 
     var snapshots = {};
@@ -675,7 +877,7 @@
 
         bodyRows.push(
           '<tr>' +
-          '<td class="col-member"><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(m.category) + '</small></td>' +
+          '<td class="col-member">' + renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(m.category) + '</small></td>' +
           dayCells +
           '</tr>'
         );
@@ -757,7 +959,7 @@
         return (
           '<div class="person-row">' +
           '  <div class="person-main">' +
-          '    <strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong>' +
+          renderMemberLink(m) +
           '    <div class="person-meta"><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">Sector ' + App.escapeHtml(m.sector) + '</span>' + turnoBadge + '</div>' +
           '  </div>' +
           '</div>'
@@ -790,7 +992,7 @@
         return (
           '<div class="person-row">' +
           '  <div class="person-main">' +
-          '    <strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong>' +
+          renderMemberLink(m) +
           '    <div class="person-meta"><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">Sector ' + App.escapeHtml(m.sector) + '</span>' + absBadges + '</div>' +
           '  </div>' +
           '</div>'
@@ -818,6 +1020,11 @@
 
     return (
       '<div class="stack-md">' +
+      '  <div class="card-header" style="margin-bottom:0;">' +
+      '    <span style="font-size:12px;color:var(--text-light);">Detalhe diário de presenças e ausências</span>' +
+      renderClearFiltersButton() +
+      '  </div>' +
+      renderActiveFiltersChipsOnly() +
       banners.join('') +
       '<div class="grid-4">' + kpiCards + '</div>' +
       '<div class="grid-2">' +
@@ -896,7 +1103,7 @@
         '<tr>' +
         '<td>' + D.formatDatePT(a.startDate) + '</td>' +
         '<td>' + D.formatDatePT(a.endDate) + '</td>' +
-        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong></td>' +
+        '<td>' + renderMemberLink(m) + '</td>' +
         '<td>' + App.escapeHtml(m.sector) + '</td>' +
         '<td>' + App.escapeHtml(m.category) + '</td>' +
         '<td><span class="badge" style="background:' + rMeta.bg + ';color:' + rMeta.text + ';">' + App.escapeHtml(rMeta.label) + '</span></td>' +
@@ -918,6 +1125,7 @@
       '      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
       '        <input type="search" class="input" id="list-search" placeholder="Pesquisar pessoa, sector, razão ou nota..." value="' + App.escapeHtml(ui.listSearch) + '" style="min-width:260px;" />' +
       '        <span style="font-size:12.5px;color:var(--text-light);">' + rowsData.length + ' registo(s)</span>' +
+      renderClearFiltersButton() +
       '      </div>' +
       '      <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="list-export-csv">Exportar CSV</button>' +
@@ -925,6 +1133,7 @@
       '        <button type="button" class="btn btn-primary btn-sm" id="list-export-pdf">Exportar PDF</button>' +
       '      </div>' +
       '    </div>' +
+      renderActiveFiltersChipsOnly() +
       '    <div class="table-wrap"><table class="data-table"><thead><tr>' +
       thSort('startDate', 'Início') +
       thSort('endDate', 'Fim') +
@@ -1014,8 +1223,22 @@
     if (fltReason) fltReason.addEventListener('change', function () { ui.filters.reason = fltReason.value; rerender(); });
     if (fltPending) fltPending.addEventListener('change', function () { ui.filters.includePending = fltPending.checked; rerender(); });
     if (fltReset) fltReset.addEventListener('click', function () {
-      ui.filters = { sectors: getVisibleSectorIds(), category: 'ALL', memberId: 'ALL', reason: 'ALL', includePending: true };
+      resetAllFilters();
       rerender();
+    });
+
+    container.querySelectorAll('[data-clear-filters="all"]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        resetAllFilters();
+        rerender();
+      });
+    });
+
+    container.querySelectorAll('[data-clear-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        clearSingleFilter(btn.getAttribute('data-clear-filter'));
+        rerender();
+      });
     });
 
     container.querySelectorAll('[data-annual-mode]').forEach(function (btn) {
@@ -1038,6 +1261,40 @@
         rerender();
       });
     });
+
+    container.querySelectorAll('[data-mp-toggle]').forEach(function (row) {
+      function toggleMpGroup() {
+        var key = row.getAttribute('data-mp-toggle');
+        if (!key) return;
+        ui.monthlyCollapsed[key] = !ui.monthlyCollapsed[key];
+        rerender();
+      }
+      row.addEventListener('click', toggleMpGroup);
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleMpGroup();
+        }
+      });
+    });
+
+    var mpToggleAll = container.querySelector('#mp-toggle-all');
+    if (mpToggleAll) {
+      mpToggleAll.addEventListener('click', function () {
+        var expandAll = mpToggleAll.getAttribute('data-all-collapsed') === '1';
+        var tKeys = [];
+        var sKeys = [];
+        try { tKeys = JSON.parse(mpToggleAll.getAttribute('data-top-keys') || '[]'); } catch (e) {}
+        try { sKeys = JSON.parse(mpToggleAll.getAttribute('data-sub-keys') || '[]'); } catch (e) {}
+        if (expandAll) {
+          tKeys.forEach(function (k) { ui.monthlyCollapsed[k] = false; });
+          sKeys.forEach(function (k) { ui.monthlyCollapsed[k] = false; });
+        } else {
+          tKeys.forEach(function (k) { ui.monthlyCollapsed[k] = true; });
+        }
+        rerender();
+      });
+    }
 
     if (activeDragMouseUp) {
       document.removeEventListener('mouseup', activeDragMouseUp);
@@ -1113,6 +1370,22 @@
       el.addEventListener('click', function () {
         ui.anchorDate = el.getAttribute('data-open-day');
         ui.subView = 'diario';
+        rerender();
+      });
+    });
+
+    container.querySelectorAll('[data-open-month]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        ui.anchorDate = el.getAttribute('data-open-month');
+        ui.subView = 'mensal';
+        rerender();
+      });
+    });
+
+    container.querySelectorAll('[data-open-member-list]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openMemberInList(el.getAttribute('data-open-member-list'));
         rerender();
       });
     });
@@ -1295,6 +1568,9 @@
     },
     setSubView: function (sub) {
       ui.subView = sub;
+    },
+    openMemberList: function (memberId) {
+      openMemberInList(memberId);
     }
   };
 })(window);

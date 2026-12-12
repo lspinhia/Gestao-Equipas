@@ -64,14 +64,14 @@
         id: 'calendarios',
         number: '3',
         title: 'Calendários e Mapas de Presenças',
-        summary: 'Seis vistas complementares com filtragem por sector, categoria, pessoa e razão.',
+        summary: 'Seis vistas complementares com filtragem rápida, navegação mês/pessoa e remoção de filtros.',
         paragraphs: [
-          'O separador Calendários disponibiliza 6 vistas dedicadas e caixas de seleção rápida de Sector (' + sectorList + ' e Todos), além de filtros por Categoria, Pessoa, Razão e inclusão de pedidos pendentes.'
+          'O separador Calendários disponibiliza 6 vistas dedicadas e caixas de seleção rápida de Sector (' + sectorList + ' e Todos), além de filtros por Categoria, Pessoa, Razão e inclusão de pedidos pendentes. Todas as sub-secções incluem um botão rápido "Remover filtros" e chips individuais para limpar filtros ativos (como categorias ou pessoas), e clicar no nome de qualquer pessoa abre diretamente a Lista filtrada para essa pessoa.'
         ],
         bullets: [
-          '1. Anual: mapa de calor de 12 meses com contagem diária de ausências e mini-barras por mês.',
+          '1. Anual: inclui o Mapa Anual (12 Meses) e a Linha Temporal por Pessoa; clicar no nome do mês abre a vista Mensal desse mês e clicar no nome de uma pessoa abre a respetiva Lista.',
           '2. Mensal: grelha semanal (Seg-Dom) com indicação de fins-de-semana, feriados nacionais/municipais e contagem diária de presentes/ausentes.',
-          '3. Mensal (Resumo): matriz numérica com os dias do mês em colunas e presenças/ausências por categoria e total em linhas, destacando automaticamente falhas de cobertura mínima por categoria e no total.',
+          '3. Mensal (Resumo): inclui a Matriz Mensal por Pessoa com agrupamentos enroláveis/desenroláveis em dois níveis (Sector -> Categoria e Categoria -> Sector, com botão Recolher/Expandir todos) e a matriz numérica anónima por categoria e total (FTE) com alertas de cobertura mínima.',
           '4. Semanal: grelha Pessoas x Dias agrupável por Sector ou Categoria, com resumo diário de presentes por categoria no rodapé.',
           '5. Diário: lista comparativa de Presentes vs Ausentes (incluindo meios-dias Manhã/Tarde) e matriz resumo Sector x Categoria.',
           '6. Lista: tabela pesquisável de todos os registos com exportação em CSV, XLSX e PDF formatado especificamente para impressão/leitura.'

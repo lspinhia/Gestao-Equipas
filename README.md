@@ -7,13 +7,13 @@ Aplicação web e desktop autónoma (HTML5 + CSS3 + JavaScript vanilla, sem buil
 - **Sectores:** `1-D`, `2-A`, `2-C`, `UCIMI`, `Coordenação`
 - **Categorias:** `Especialista`, `Interno Formação Específica`, `Interno Formação Geral`, `Outro`
 - **Razões de Ausência:** `Férias`, `Folgas`, `Baixa/Atestado`, `Descanso compensatório`, `Estágio`, `Licença`, `Outro`
-- **6 Vistas de Calendário:**
-  1. **Anual:** Mapa de calor 12 meses + Linha temporal (Gantt por pessoa)
+- **6 Vistas de Calendário (com botão de remoção de filtros e clique em pessoa para abrir a Lista):**
+  1. **Anual:** Mapa de calor 12 meses + Linha temporal (Gantt por pessoa), com clique no mês para abrir a vista Mensal
   2. **Mensal:** Grelha Seg–Dom com feriados de Portugal e indicadores de cobertura
-  3. **Mensal (Resumo):** Matriz numérica com dias em colunas e presenças/ausências por categoria e total (destaque de cobertura por categoria e total)
+  3. **Mensal (Resumo):** Matriz interativa Pessoa × Dias com sub-agrupamentos enroláveis (Sector → Categoria e Categoria → Sector) + matriz numérica anónima (FTE)
   4. **Semanal:** Matriz Pessoas × Dias (agrupável por Sector ou Categoria) com resumo diário de presentes por categoria
   5. **Diário:** Presentes vs Ausentes agrupados por Categoria (incluindo meios-dias Manhã/Tarde) e matriz Sector × Categoria
-  6. **Lista:** Tabela pesquisável, ordenável, com exportação CSV/XLSX e PDF desenhado para leitura
+  6. **Lista:** Tabela pesquisável, ordenável, filtrável por pessoa e com exportação CSV/XLSX e PDF desenhado para leitura
 - **Gestão de Internos (IFE e IFG):** Lista com ordenação por coluna, Estágios Externos/Internos (externos sincronizados nos Calendários), Avaliações (agendamento apenas com Data e Ano de Internato obrigatórios + alertas de conflito de data/júri + filtro de estado) e Mapa Temporal (Gantt) com filtro e grupos colapsáveis por Sector
 - **Análises:** Por Período, Por Sector, Por Categoria e Por Pessoa (com Plafond Anual de Férias)
 - **Aparência e Documentação:** Modo Claro/Escuro, paletas de cores, fontes configuráveis e Manual de Utilização interativo no separador **Acerca** (com download em PDF)
