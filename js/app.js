@@ -366,6 +366,205 @@
     return { status: 'up_to_date', localVersion: localVersion, remoteVersion: remoteVersion, releaseUrl: releaseUrl };
   }
 
+  function isQuickSearchOpen() {
+    var el = document.getElementById('quick-search-root');
+    return !!(el && !el.classList.contains('hidden'));
+  }
+
+  function closeQuickSearch() {
+    var el = document.getElementById('quick-search-root');
+    if (el) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+    }
+  }
+
+  function buildQuickSearchItems(rawQuery) {
+    var q = String(rawQuery || '').trim();
+    var qLow = q.toLowerCase();
+    var items = [];
+    var D = App.Dates;
+
+    // 1. Data direta (dd/mm/aaaa ou yyyy-mm-dd)
+    var parsedIso = null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q)) parsedIso = q;
+    else if (D && D.parseDatePT) parsedIso = D.parseDatePT(q);
+    if (parsedIso) {
+      items.push({
+        group: 'Data',
+        title: 'Abrir detalhe diário de ' + D.formatDatePT(parsedIso),
+        subtitle: 'Calendários → Vista Diária',
+        run: function () {
+          if (App.Views && App.Views.Calendars) App.Views.Calendars.openDay(parsedIso);
+          App.Router.navigate('calendarios');
+        }
+      });
+    }
+
+    // 2. Pessoas visíveis
+    var members = App.Store && App.Store.getActiveMembers ? App.Store.getActiveMembers() : [];
+    members.filter(function (m) {
+      if (!qLow) return true;
+      var hay = (App.formatMemberName(m) + ' ' + m.sector + ' ' + m.category + ' ' + (m.email || '')).toLowerCase();
+      return hay.indexOf(qLow) >= 0;
+    }).slice(0, qLow ? 8 : 4).forEach(function (m) {
+      items.push({
+        group: 'Pessoa',
+        title: App.formatMemberName(m),
+        subtitle: m.sector + ' · ' + m.category + ' → Abrir Lista de ausências',
+        run: function () {
+          if (App.Views && App.Views.Calendars && App.Views.Calendars.openMemberList) {
+            App.Views.Calendars.openMemberList(m.id);
+          }
+          App.Router.navigate('calendarios');
+        }
+      });
+    });
+
+    // 3. Separadores e sub-vistas
+    var navTargets = [
+      { title: 'Calendários · Anual', subtitle: 'Mapa de calor e linha temporal', subView: 'anual', route: 'calendarios' },
+      { title: 'Calendários · Mensal', subtitle: 'Grelha mensal clássica', subView: 'mensal', route: 'calendarios' },
+      { title: 'Calendários · Mensal (Resumo)', subtitle: 'Matriz por pessoa e resumo FTE', subView: 'mensal_resumo', route: 'calendarios' },
+      { title: 'Calendários · Semanal', subtitle: 'Grelha semanal agrupada', subView: 'semanal', route: 'calendarios' },
+      { title: 'Calendários · Diário', subtitle: 'Presentes vs Ausentes do dia', subView: 'diario', route: 'calendarios' },
+      { title: 'Calendários · Lista', subtitle: 'Tabela pesquisável e exportações', subView: 'lista', route: 'calendarios' },
+      { title: 'Aprovações & Auditoria', subtitle: 'Pedidos pendentes e registo de alterações', route: 'aprovacoes', perm: 'approvals' },
+      { title: 'Análises', subtitle: 'Indicadores e saldo de férias', route: 'analises' },
+      { title: 'Internos (IFE/IFG)', subtitle: 'Lista, estágios, avaliações e mapa temporal', route: 'internos', perm: 'interns' },
+      { title: 'Equipa', subtitle: 'Membros, sectores e importação XLSX', route: 'equipa' },
+      { title: 'Definições & Cloud', subtitle: 'Aparência, cobertura, feriados e Supabase', route: 'definicoes' },
+      { title: 'Acerca & Manual', subtitle: 'Versão, downloads Desktop e manual PDF', route: 'acerca' }
+    ];
+    navTargets.forEach(function (t) {
+      if (t.perm === 'approvals' && !App.Store.Permissions.canViewApprovalsTab()) return;
+      if (t.perm === 'interns' && !App.Store.Permissions.canViewInternsTab()) return;
+      if (qLow && (t.title + ' ' + t.subtitle).toLowerCase().indexOf(qLow) < 0) return;
+      items.push({
+        group: 'Navegação',
+        title: t.title,
+        subtitle: t.subtitle,
+        run: function () {
+          if (t.subView && App.Views && App.Views.Calendars && App.Views.Calendars.setSubView) {
+            App.Views.Calendars.setSubView(t.subView);
+          }
+          App.Router.navigate(t.route);
+        }
+      });
+    });
+
+    // 4. Ausências (quando existe pesquisa textual)
+    if (qLow.length >= 2) {
+      var absList = (App.Store && App.Store.getState && App.Store.getState().absences) || [];
+      var absMatches = 0;
+      for (var i = 0; i < absList.length && absMatches < 6; i++) {
+        var ab = absList[i];
+        if (!App.Store.Permissions.canViewAbsence(ab)) continue;
+        var mem = App.Store.getMemberById(ab.memberId);
+        if (!mem) continue;
+        var hay = (App.formatMemberName(mem) + ' ' + ab.reason + ' ' + (ab.notes || '') + ' ' + ab.status).toLowerCase();
+        if (hay.indexOf(qLow) < 0) continue;
+        absMatches += 1;
+        (function (absenceObj, memberObj) {
+          items.push({
+            group: 'Ausência',
+            title: App.formatMemberName(memberObj) + ' · ' + absenceObj.reason,
+            subtitle: D.formatDatePT(absenceObj.startDate) + ' a ' + D.formatDatePT(absenceObj.endDate) + ' (' + absenceObj.status + ')',
+            run: function () {
+              App.Modals.openAbsenceModal({ absenceId: absenceObj.id });
+            }
+          });
+        })(ab, mem);
+      }
+    }
+
+    return items.slice(0, 14);
+  }
+
+  function openQuickSearch(initialQuery) {
+    var root = document.getElementById('quick-search-root');
+    if (!root && document.body) {
+      root = document.createElement('div');
+      root.id = 'quick-search-root';
+      root.className = 'modal-root dialog-root hidden';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'true');
+      document.body.appendChild(root);
+    }
+    if (!root) return;
+
+    var selectedIdx = 0;
+    var currentItems = [];
+
+    root.innerHTML = (
+      '<div class="modal-card quick-search-card">' +
+      '  <div class="quick-search-head">' +
+      '    <input type="search" class="input" id="quick-search-input" placeholder="Pesquisar pessoa, vista, razão ou data (dd/mm/aaaa)..." autocomplete="off" value="' + App.escapeHtml(initialQuery || '') + '" />' +
+      '    <button type="button" class="btn btn-ghost btn-sm" id="quick-search-close">Esc</button>' +
+      '  </div>' +
+      '  <div class="quick-search-results" id="quick-search-results"></div>' +
+      '  <div class="quick-search-foot"><span>↑↓ navegar · Enter abrir · Esc fechar</span></div>' +
+      '</div>'
+    );
+    root.classList.remove('hidden');
+
+    var inp = root.querySelector('#quick-search-input');
+    var listEl = root.querySelector('#quick-search-results');
+
+    function renderResults() {
+      currentItems = buildQuickSearchItems(inp.value);
+      if (selectedIdx >= currentItems.length) selectedIdx = Math.max(0, currentItems.length - 1);
+      if (currentItems.length === 0) {
+        listEl.innerHTML = '<div class="empty-state" style="padding:20px;">Sem resultados para "' + App.escapeHtml(inp.value) + '".</div>';
+        return;
+      }
+      listEl.innerHTML = currentItems.map(function (it, idx) {
+        return (
+          '<button type="button" class="quick-search-item' + (idx === selectedIdx ? ' active' : '') + '" data-qs-idx="' + idx + '">' +
+          '  <span class="quick-search-main"><strong>' + App.escapeHtml(it.title) + '</strong><small>' + App.escapeHtml(it.subtitle) + '</small></span>' +
+          '  <span class="badge badge-sector">' + App.escapeHtml(it.group) + '</span>' +
+          '</button>'
+        );
+      }).join('');
+      listEl.querySelectorAll('[data-qs-idx]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var idx = Number(btn.getAttribute('data-qs-idx'));
+          var chosen = currentItems[idx];
+          closeQuickSearch();
+          if (chosen && typeof chosen.run === 'function') chosen.run();
+        });
+      });
+    }
+
+    inp.addEventListener('input', function () {
+      selectedIdx = 0;
+      renderResults();
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (currentItems.length > 0) selectedIdx = (selectedIdx + 1) % currentItems.length;
+        renderResults();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (currentItems.length > 0) selectedIdx = (selectedIdx - 1 + currentItems.length) % currentItems.length;
+        renderResults();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        var chosen = currentItems[selectedIdx];
+        if (chosen && typeof chosen.run === 'function') {
+          closeQuickSearch();
+          chosen.run();
+        }
+      }
+    });
+
+    root.querySelector('#quick-search-close').addEventListener('click', closeQuickSearch);
+    root.onclick = function (e) { if (e.target === root) closeQuickSearch(); };
+    renderResults();
+    setTimeout(function () { if (inp && inp.focus) inp.focus(); }, 0);
+  }
+
   App.UI = {
     toast: toast,
     getTheme: getTheme,
@@ -377,7 +576,9 @@
     enhanceDateInputs: enhanceDateInputs,
     compareSemver: compareSemver,
     showUpdateBanner: showUpdateBanner,
-    checkForUpdates: checkForUpdates
+    checkForUpdates: checkForUpdates,
+    openQuickSearch: openQuickSearch,
+    closeQuickSearch: closeQuickSearch
   };
 
   function updateChrome() {
@@ -532,6 +733,13 @@
 
     document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
 
+    var quickSearchBtn = document.getElementById('btn-quick-search');
+    if (quickSearchBtn) {
+      quickSearchBtn.addEventListener('click', function () {
+        openQuickSearch('');
+      });
+    }
+
     var demoUserSel = document.getElementById('demo-user-select');
     if (demoUserSel) {
       demoUserSel.addEventListener('change', function (e) {
@@ -548,8 +756,20 @@
     document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
 
     document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+        e.preventDefault();
+        if (isQuickSearchOpen()) closeQuickSearch();
+        else openQuickSearch('');
+        return;
+      }
       if (e.key === 'Escape') {
-        App.Modals.closeModal();
+        if (App.Modals && typeof App.Modals.isDialogOpen === 'function' && App.Modals.isDialogOpen()) {
+          App.Modals.closeDialog();
+        } else if (isQuickSearchOpen()) {
+          closeQuickSearch();
+        } else if (App.Modals && typeof App.Modals.closeModal === 'function') {
+          App.Modals.closeModal();
+        }
       }
     });
 

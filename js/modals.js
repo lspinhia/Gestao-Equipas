@@ -4,8 +4,141 @@
   var App = global.App = global.App || {};
   var D = App.Dates;
 
+  var activeDialogResolve = null;
+  var activeDialogCancelVal = false;
+
   function getRoot() {
     return document.getElementById('modal-root');
+  }
+
+  function getDialogRoot() {
+    var el = document.getElementById('dialog-root');
+    if (!el && document.body) {
+      el = document.createElement('div');
+      el.id = 'dialog-root';
+      el.className = 'modal-root dialog-root hidden';
+      el.setAttribute('role', 'alertdialog');
+      el.setAttribute('aria-modal', 'true');
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function isDialogOpen() {
+    var el = document.getElementById('dialog-root');
+    return !!(el && !el.classList.contains('hidden'));
+  }
+
+  function finishDialog(value) {
+    var el = document.getElementById('dialog-root');
+    if (el) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+    }
+    var resolve = activeDialogResolve;
+    activeDialogResolve = null;
+    if (typeof resolve === 'function') {
+      resolve(value);
+    }
+  }
+
+  function closeDialog() {
+    if (activeDialogResolve) {
+      finishDialog(activeDialogCancelVal);
+    }
+  }
+
+  function openConfirmModal(opts) {
+    opts = opts || {};
+    if (activeDialogResolve) closeDialog();
+    return new Promise(function (resolve) {
+      activeDialogResolve = resolve;
+      activeDialogCancelVal = false;
+      var dRoot = getDialogRoot();
+      if (!dRoot) {
+        activeDialogResolve = null;
+        resolve(false);
+        return;
+      }
+      var title = opts.title || 'Confirmar ação';
+      var message = opts.message || '';
+      var confirmLabel = opts.confirmLabel || 'Confirmar';
+      var cancelLabel = opts.cancelLabel || 'Cancelar';
+      var confirmCls = opts.danger ? 'btn-danger' : 'btn-primary';
+      var msgHtml = App.escapeHtml(message).replace(/\n/g, '<br>');
+
+      dRoot.innerHTML = (
+        '<div class="modal-card" style="max-width:440px;">' +
+        '  <div class="modal-header"><h3>' + App.escapeHtml(title) + '</h3><button type="button" class="icon-btn" id="dlg-close-x" aria-label="Fechar">✕</button></div>' +
+        '  <div class="modal-body"><p style="margin:0;color:var(--text);font-size:13.5px;line-height:1.55;">' + msgHtml + '</p></div>' +
+        '  <div class="modal-footer" style="justify-content:flex-end;">' +
+        '    <button type="button" class="btn btn-secondary" id="dlg-cancel">' + App.escapeHtml(cancelLabel) + '</button>' +
+        '    <button type="button" class="btn ' + confirmCls + '" id="dlg-confirm">' + App.escapeHtml(confirmLabel) + '</button>' +
+        '  </div>' +
+        '</div>'
+      );
+      dRoot.classList.remove('hidden');
+      dRoot.querySelector('#dlg-close-x').addEventListener('click', function () { finishDialog(false); });
+      dRoot.querySelector('#dlg-cancel').addEventListener('click', function () { finishDialog(false); });
+      var okBtn = dRoot.querySelector('#dlg-confirm');
+      okBtn.addEventListener('click', function () { finishDialog(true); });
+      dRoot.onclick = function (e) { if (e.target === dRoot) finishDialog(false); };
+      setTimeout(function () { if (okBtn && okBtn.focus) okBtn.focus(); }, 0);
+    });
+  }
+
+  function openPromptModal(opts) {
+    opts = opts || {};
+    if (activeDialogResolve) closeDialog();
+    return new Promise(function (resolve) {
+      activeDialogResolve = resolve;
+      activeDialogCancelVal = null;
+      var dRoot = getDialogRoot();
+      if (!dRoot) {
+        activeDialogResolve = null;
+        resolve(null);
+        return;
+      }
+      var title = opts.title || 'Introduzir texto';
+      var message = opts.message || '';
+      var placeholder = opts.placeholder || '';
+      var initialValue = opts.initialValue || '';
+      var confirmLabel = opts.confirmLabel || 'Confirmar';
+      var cancelLabel = opts.cancelLabel || 'Cancelar';
+      var confirmCls = opts.danger ? 'btn-danger' : 'btn-primary';
+
+      dRoot.innerHTML = (
+        '<div class="modal-card" style="max-width:460px;">' +
+        '  <div class="modal-header"><h3>' + App.escapeHtml(title) + '</h3><button type="button" class="icon-btn" id="dlg-close-x" aria-label="Fechar">✕</button></div>' +
+        '  <div class="modal-body">' +
+        (message ? '<p style="margin:0;color:var(--text-muted);font-size:13px;">' + App.escapeHtml(message) + '</p>' : '') +
+        '    <input type="text" class="input" id="dlg-prompt-input" placeholder="' + App.escapeHtml(placeholder) + '" value="' + App.escapeHtml(initialValue) + '" style="width:100%;" />' +
+        '  </div>' +
+        '  <div class="modal-footer" style="justify-content:flex-end;">' +
+        '    <button type="button" class="btn btn-secondary" id="dlg-cancel">' + App.escapeHtml(cancelLabel) + '</button>' +
+        '    <button type="button" class="btn ' + confirmCls + '" id="dlg-confirm">' + App.escapeHtml(confirmLabel) + '</button>' +
+        '  </div>' +
+        '</div>'
+      );
+      dRoot.classList.remove('hidden');
+      var inp = dRoot.querySelector('#dlg-prompt-input');
+      dRoot.querySelector('#dlg-close-x').addEventListener('click', function () { finishDialog(null); });
+      dRoot.querySelector('#dlg-cancel').addEventListener('click', function () { finishDialog(null); });
+      dRoot.querySelector('#dlg-confirm').addEventListener('click', function () { finishDialog(inp ? inp.value : ''); });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finishDialog(inp.value);
+        }
+      });
+      dRoot.onclick = function (e) { if (e.target === dRoot) finishDialog(null); };
+      setTimeout(function () {
+        if (inp && inp.focus) {
+          inp.focus();
+          inp.select();
+        }
+      }, 0);
+    });
   }
 
   function closeModal() {
@@ -205,7 +338,13 @@
     var delBtn = root.querySelector('#abs-delete');
     if (delBtn) {
       delBtn.addEventListener('click', async function () {
-        if (!global.confirm('Tem a certeza que pretende eliminar este registo?')) return;
+        var confirmed = await openConfirmModal({
+          title: 'Eliminar registo',
+          message: 'Tem a certeza que pretende eliminar este registo?',
+          confirmLabel: 'Eliminar',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteAbsence(existing.id);
           closeModal();
@@ -232,7 +371,14 @@
     var rejBtn = root.querySelector('#abs-reject');
     if (rejBtn) {
       rejBtn.addEventListener('click', async function () {
-        var note = global.prompt('Motivo da rejeição (opcional):', '') || '';
+        var note = await openPromptModal({
+          title: 'Rejeitar pedido',
+          message: 'Indique o motivo da rejeição (opcional):',
+          placeholder: 'Motivo da rejeição...',
+          confirmLabel: 'Rejeitar pedido',
+          danger: true
+        });
+        if (note === null) return;
         try {
           await App.Store.decideAbsence(existing.id, 'rejeitada', note);
           closeModal();
@@ -317,7 +463,13 @@
         var msg = 'Tem a certeza que pretende remover permanentemente "' + App.formatMemberName(existing) + '" da equipa?' +
           (absCount > 0 ? '\n\nSerão também eliminados ' + absCount + ' registo(s) de ausência associados.' : '') +
           '\n\n(Se pretende apenas preservar o histórico, desmarque "Membro ativo".)';
-        if (!global.confirm(msg)) return;
+        var confirmed = await openConfirmModal({
+          title: 'Remover membro da equipa',
+          message: msg,
+          confirmLabel: 'Remover',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteMember(existing.id);
           closeModal();
@@ -677,7 +829,13 @@
     var delBtn = root.querySelector('#int-delete');
     if (delBtn) {
       delBtn.addEventListener('click', async function () {
-        if (!global.confirm('Tem a certeza que pretende remover "' + App.formatMemberName(existing) + '" da equipa e dos Internos?')) return;
+        var confirmed = await openConfirmModal({
+          title: 'Remover interno',
+          message: 'Tem a certeza que pretende remover "' + App.formatMemberName(existing) + '" da equipa e dos Internos?',
+          confirmLabel: 'Remover',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteMember(existing.id);
           closeModal();
@@ -809,7 +967,13 @@
     var delBtn = root.querySelector('#rot-delete');
     if (delBtn) {
       delBtn.addEventListener('click', async function () {
-        if (!global.confirm('Eliminar este estágio?')) return;
+        var confirmed = await openConfirmModal({
+          title: 'Eliminar estágio',
+          message: 'Eliminar este estágio?',
+          confirmLabel: 'Eliminar',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteInternRotation(existing.id);
           closeModal();
@@ -975,7 +1139,13 @@
     var delBtn = root.querySelector('#ev-delete');
     if (delBtn) {
       delBtn.addEventListener('click', async function () {
-        if (!global.confirm('Tem a certeza que pretende eliminar esta avaliação?')) return;
+        var confirmed = await openConfirmModal({
+          title: 'Eliminar avaliação',
+          message: 'Tem a certeza que pretende eliminar esta avaliação?',
+          confirmLabel: 'Eliminar',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteInternEvaluation(existing.id);
           if (App.Views && App.Views.Interns && App.Views.Interns.setEvalAlert) {
@@ -1029,6 +1199,10 @@
 
   App.Modals = {
     closeModal: closeModal,
+    closeDialog: closeDialog,
+    isDialogOpen: isDialogOpen,
+    openConfirmModal: openConfirmModal,
+    openPromptModal: openPromptModal,
     openAbsenceModal: openAbsenceModal,
     openMemberModal: openMemberModal,
     openInternModal: openInternModal,

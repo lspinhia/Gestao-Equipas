@@ -12,6 +12,7 @@
     absences: [],
     internRotations: [],
     internEvaluations: [],
+    auditLogs: [],
     anonMembers: [],
     anonAbsences: [],
     coverageRules: [],
@@ -40,6 +41,7 @@
         absences: state.absences,
         internRotations: state.internRotations,
         internEvaluations: state.internEvaluations,
+        auditLogs: (state.auditLogs || []).slice(0, 300),
         coverageRules: state.coverageRules,
         settings: state.settings,
         demoUserId: state.demoUserId
@@ -87,6 +89,7 @@
           state.absences = parsed.absences || [];
           state.internRotations = parsed.internRotations || [];
           state.internEvaluations = parsed.internEvaluations || [];
+          state.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
           state.coverageRules = parsed.coverageRules || [];
           state.settings = parsed.settings || { customHolidays: [], alertOnlyWorkingDays: true };
           state.demoUserId = parsed.demoUserId || (parsed.members[0] && parsed.members[0].id) || null;
@@ -101,6 +104,7 @@
     state.absences = empty.absences;
     state.internRotations = empty.internRotations || [];
     state.internEvaluations = empty.internEvaluations || [];
+    state.auditLogs = [];
     state.anonMembers = [];
     state.anonAbsences = [];
     state.coverageRules = empty.coverageRules;
@@ -147,6 +151,7 @@
     state.absences = data.absences;
     state.internRotations = data.internRotations || [];
     state.internEvaluations = data.internEvaluations || [];
+    state.auditLogs = Array.isArray(data.auditLogs) ? data.auditLogs : [];
     state.anonMembers = data.anonMembers || [];
     state.anonAbsences = data.anonAbsences || [];
     state.coverageRules = data.coverageRules;
@@ -195,6 +200,32 @@
 
   function getMemberById(id) {
     return state.members.find(function (m) { return m.id === id; }) || null;
+  }
+
+  function recordAudit(action, entityType, entityId, sector, summary) {
+    var actor = getCurrentUser();
+    var actorId = actor && actor.id && actor.id !== 'local-coord' && actor.id !== 'cloud-guest' ? actor.id : null;
+    var entry = {
+      id: App.uuid(),
+      createdAt: new Date().toISOString(),
+      actorId: actorId,
+      actorName: actor ? App.formatMemberName(actor) : 'Sistema',
+      actorRole: actor ? (actor.role || '') : '',
+      sector: sector || (actor ? actor.sector : '') || '',
+      action: action,
+      entityType: entityType,
+      entityId: entityId || null,
+      summary: summary || ''
+    };
+    state.auditLogs = state.auditLogs || [];
+    state.auditLogs.unshift(entry);
+    if (state.auditLogs.length > 300) {
+      state.auditLogs = state.auditLogs.slice(0, 300);
+    }
+    if (state.mode === 'cloud' && App.Cloud && typeof App.Cloud.insertAuditLog === 'function') {
+      App.Cloud.insertAuditLog(entry).catch(function () {});
+    }
+    return entry;
   }
 
   function getActiveMembers() {
@@ -412,9 +443,18 @@
     }
 
     var idx = state.absences.findIndex(function (a) { return a.id === record.id; });
+    var wasNew = idx < 0;
     if (idx >= 0) state.absences[idx] = record;
     else state.absences.unshift(record);
 
+    var mName = targetMember ? App.formatMemberName(targetMember) : record.memberId;
+    recordAudit(
+      wasNew ? 'criar' : 'editar',
+      'ausencia',
+      record.id,
+      targetMember ? targetMember.sector : '',
+      (wasNew ? 'Nova ausência: ' : 'Ausência atualizada: ') + mName + ' · ' + record.reason + ' (' + D.formatDatePT(record.startDate) + ' a ' + D.formatDatePT(record.endDate) + ', ' + record.status + ')'
+    );
     saveLocal();
     notify();
     return record;
@@ -436,6 +476,17 @@
     }
     var idx = state.absences.findIndex(function (a) { return a.id === id; });
     if (idx >= 0) state.absences[idx] = updated;
+    var decMember = getMemberById(updated.memberId);
+    recordAudit(
+      newStatus === 'aprovada' ? 'aprovar' : 'rejeitar',
+      'ausencia',
+      updated.id,
+      decMember ? decMember.sector : '',
+      (newStatus === 'aprovada' ? 'Aprovada ausência de ' : 'Rejeitada ausência de ') +
+        (decMember ? App.formatMemberName(decMember) : updated.memberId) +
+        ' (' + D.formatDatePT(updated.startDate) + ' a ' + D.formatDatePT(updated.endDate) + ')' +
+        (updated.decisionNote ? ' · Nota: ' + updated.decisionNote : '')
+    );
     saveLocal();
     notify();
     return updated;
@@ -449,10 +500,18 @@
     if (state.mode === 'cloud') {
       await App.Cloud.deleteAbsence(id);
     }
+    var delMember = getMemberById(existing.memberId);
     state.absences = state.absences.filter(function (a) { return a.id !== id; });
     state.internRotations.forEach(function (r) {
       if (r.absenceId === id) r.absenceId = null;
     });
+    recordAudit(
+      'eliminar',
+      'ausencia',
+      id,
+      delMember ? delMember.sector : '',
+      'Eliminada ausência de ' + (delMember ? App.formatMemberName(delMember) : existing.memberId) + ' (' + D.formatDatePT(existing.startDate) + ' a ' + D.formatDatePT(existing.endDate) + ')'
+    );
     saveLocal();
     notify();
   }
@@ -494,8 +553,16 @@
       record = normalizeMember(await App.Cloud.upsertMember(record));
     }
     var idx = state.members.findIndex(function (m) { return m.id === record.id; });
+    var wasNew = idx < 0;
     if (idx >= 0) state.members[idx] = record;
     else state.members.push(record);
+    recordAudit(
+      wasNew ? 'criar' : 'editar',
+      'membro',
+      record.id,
+      record.sector,
+      (wasNew ? 'Novo membro: ' : 'Membro atualizado: ') + App.formatMemberName(record) + ' (' + record.sector + ' · ' + record.category + ')'
+    );
     saveLocal();
     notify();
     return record;
@@ -533,6 +600,13 @@
     if (state.demoUserId === id) {
       state.demoUserId = (state.members[0] && state.members[0].id) || null;
     }
+    recordAudit(
+      'eliminar',
+      'membro',
+      id,
+      target.sector,
+      'Removido membro: ' + App.formatMemberName(target) + ' (' + target.sector + ')'
+    );
     saveLocal();
     notify();
   }
@@ -601,9 +675,20 @@
       rotRecord = await App.Cloud.upsertInternRotation(rotRecord);
     }
     var rIdx = state.internRotations.findIndex(function (r) { return r.id === rotRecord.id; });
+    var wasNewRot = rIdx < 0;
     if (rIdx >= 0) state.internRotations[rIdx] = rotRecord;
     else state.internRotations.unshift(rotRecord);
 
+    var rotMember = getMemberById(rotRecord.memberId);
+    recordAudit(
+      wasNewRot ? 'criar' : 'editar',
+      'estagio',
+      rotRecord.id,
+      rotMember ? rotMember.sector : '',
+      (wasNewRot ? 'Novo estágio (' : 'Estágio atualizado (') + rotRecord.rotationType + '): ' +
+        (rotMember ? App.formatMemberName(rotMember) : rotRecord.memberId) + ' — ' + rotRecord.title +
+        ' (' + D.formatDatePT(rotRecord.startDate) + ' a ' + D.formatDatePT(rotRecord.endDate) + ')'
+    );
     saveLocal();
     notify();
     return rotRecord;
@@ -631,6 +716,14 @@
     state.internEvaluations.forEach(function (ev) {
       if (ev.rotationId === id) ev.rotationId = null;
     });
+    var delRotMember = getMemberById(existing.memberId);
+    recordAudit(
+      'eliminar',
+      'estagio',
+      id,
+      delRotMember ? delRotMember.sector : '',
+      'Eliminado estágio: ' + (delRotMember ? App.formatMemberName(delRotMember) : existing.memberId) + ' — ' + existing.title
+    );
     saveLocal();
     notify();
   }
@@ -690,9 +783,17 @@
       record = await App.Cloud.upsertInternEvaluation(record);
     }
     var idx = state.internEvaluations.findIndex(function (e) { return e.id === record.id; });
+    var wasNewEv = idx < 0;
     if (idx >= 0) state.internEvaluations[idx] = record;
     else state.internEvaluations.unshift(record);
 
+    recordAudit(
+      wasNewEv ? 'criar' : 'editar',
+      'avaliacao',
+      record.id,
+      member.sector,
+      (wasNewEv ? 'Nova avaliação: ' : 'Avaliação atualizada: ') + App.formatMemberName(member) + ' (' + D.formatDatePT(record.evaluationDate) + ')'
+    );
     saveLocal();
     notify();
     return record;
@@ -813,6 +914,14 @@
       await App.Cloud.deleteInternEvaluation(id);
     }
     state.internEvaluations = state.internEvaluations.filter(function (e) { return e.id !== id; });
+    var delEvMember = getMemberById(existing.memberId);
+    recordAudit(
+      'eliminar',
+      'avaliacao',
+      id,
+      delEvMember ? delEvMember.sector : '',
+      'Eliminada avaliação de ' + (delEvMember ? App.formatMemberName(delEvMember) : existing.memberId) + ' (' + D.formatDatePT(existing.evaluationDate) + ')'
+    );
     saveLocal();
     notify();
   }
@@ -963,6 +1072,7 @@
     state.absences = empty.absences;
     state.internRotations = empty.internRotations || [];
     state.internEvaluations = empty.internEvaluations || [];
+    state.auditLogs = [];
     state.anonMembers = [];
     state.anonAbsences = [];
     state.coverageRules = empty.coverageRules;
@@ -1567,6 +1677,72 @@
     };
   }
 
+  function getVisibleAuditLogs() {
+    var user = getCurrentUser();
+    if (!user) return [];
+    if (user.role === 'coordenador') {
+      return (state.auditLogs || []).slice();
+    }
+    if (user.role === 'gestor_sector') {
+      return (state.auditLogs || []).filter(function (entry) {
+        return entry && entry.sector === user.sector && entry.actorRole !== 'coordenador';
+      });
+    }
+    return [];
+  }
+
+  function getUpcomingAlerts(opts) {
+    opts = opts || {};
+    var today = D.todayISO();
+    var evalDaysAhead = Number(opts.evalDaysAhead) > 0 ? Number(opts.evalDaysAhead) : 30;
+    var covDaysAhead = Number(opts.covDaysAhead) > 0 ? Number(opts.covDaysAhead) : 14;
+    var evalLimit = D.addDaysISO(today, evalDaysAhead);
+
+    var pendingApprovals = state.absences.filter(function (a) {
+      return Permissions.canApproveAbsence(a);
+    }).sort(function (a, b) {
+      return a.startDate.localeCompare(b.startDate);
+    });
+
+    var upcomingEvaluations = [];
+    if (Permissions.canViewInternsTab()) {
+      upcomingEvaluations = state.internEvaluations.filter(function (ev) {
+        if (!ev || !ev.evaluationDate) return false;
+        if (ev.evaluationDate < today || ev.evaluationDate > evalLimit) return false;
+        var m = getMemberById(ev.memberId);
+        return !!(m && Permissions.canViewMember(m));
+      }).sort(function (a, b) {
+        return a.evaluationDate.localeCompare(b.evaluationDate);
+      });
+    }
+
+    var upcomingCoverageAlerts = [];
+    var seenCov = {};
+    for (var i = 0; i < covDaysAhead; i++) {
+      var iso = D.addDaysISO(today, i);
+      var snap = getDaySnapshot(iso, { includePending: true });
+      if (!snap.isWorkingDay) continue;
+      (snap.coverageAlerts || []).forEach(function (al) {
+        var key = iso + '|' + al.sector + '|' + al.category;
+        if (seenCov[key]) return;
+        seenCov[key] = true;
+        upcomingCoverageAlerts.push({
+          date: iso,
+          sector: al.sector,
+          category: al.category,
+          actualPresent: al.actualPresent,
+          minPresent: al.minPresent
+        });
+      });
+    }
+
+    return {
+      pendingApprovals: pendingApprovals,
+      upcomingEvaluations: upcomingEvaluations,
+      upcomingCoverageAlerts: upcomingCoverageAlerts
+    };
+  }
+
   function exportCSV(filename, headers, rows) {
     function csvEscape(v) {
       var s = v === null || v === undefined ? '' : String(v);
@@ -1638,6 +1814,8 @@
     getMemberVacationBalance: getMemberVacationBalance,
     simulateAbsenceAlerts: simulateAbsenceAlerts,
     computeAnalytics: computeAnalytics,
+    getVisibleAuditLogs: getVisibleAuditLogs,
+    getUpcomingAlerts: getUpcomingAlerts,
     exportCSV: exportCSV
   };
 })(window);

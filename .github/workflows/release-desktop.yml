@@ -41,8 +41,9 @@ jobs:
           $tag = "${{ github.ref_name }}"
           $setupExe = Get-ChildItem "desktop/dist/Gestao-de-Pessoas-Setup-*.exe" | Select-Object -First 1 -ExpandProperty FullName
           $portableExe = (Resolve-Path "desktop/dist/Gestao-de-Pessoas-Portable.exe").Path
-          if (-not $setupExe -or -not (Test-Path $portableExe)) {
-            throw "Expected Windows executables were not produced in desktop/dist/."
+          $checksumsFile = (Resolve-Path "desktop/dist/SHA256SUMS.txt").Path
+          if (-not $setupExe -or -not (Test-Path $portableExe) -or -not (Test-Path $checksumsFile)) {
+            throw "Expected Windows executables or SHA256SUMS.txt were not produced in desktop/dist/."
           }
           $exists = $false
           try {
@@ -50,7 +51,7 @@ jobs:
             if ($LASTEXITCODE -eq 0) { $exists = $true }
           } catch {}
           if ($exists) {
-            gh release upload $tag $setupExe $portableExe --clobber
+            gh release upload $tag $setupExe $portableExe $checksumsFile --clobber
           } else {
-            gh release create $tag $setupExe $portableExe --title "Gestão de Pessoas $tag" --generate-notes
+            gh release create $tag $setupExe $portableExe $checksumsFile --title "Gestão de Pessoas $tag" --generate-notes
           }

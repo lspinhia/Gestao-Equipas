@@ -169,7 +169,7 @@
   }
 
   // 2. XLSX Mensal Resumo
-  async function exportMonthlySummaryXLSX(summaryData, filtersSummary) {
+  async function exportMonthlySummaryXLSX(summaryData, filtersSummary, options) {
     var wb = createWorkbook();
     var monthLabel = D.MONTH_NAMES[summaryData.month] + ' ' + summaryData.year;
     var numDays = summaryData.days.length;
@@ -296,7 +296,132 @@
     ws.getColumn(numDays + 2).width = 11;
     addFooterRow(ws, headers.length);
 
-    // Segunda aba: Alertas e Feriados do Mês
+    // Segunda aba: Matriz Mensal por Pessoa (com sub-agrupamento hierárquico)
+    var mpOpts = options || {};
+    var mpGroupBy = mpOpts.groupBy === 'category' ? 'category' : 'sector';
+    var mpMembers = numDays > 0
+      ? App.Store.filterMembers(mpOpts.filters, { start: summaryData.days[0], end: summaryData.days[numDays - 1] })
+      : [];
+    if (mpMembers.length > 0) {
+      var wsP = wb.addWorksheet('Matriz por Pessoa', { views: [{ state: 'frozen', xSplit: 1, ySplit: 4 }] });
+      var mpHeaders = ['Pessoa (Sector / Cat.)'].concat(summaryData.days.map(function (iso, idx) {
+        return (idx + 1) + ' (' + D.WEEKDAYS_MON_SHORT[D.weekdayMon0(iso)].slice(0, 1) + ')';
+      }));
+      var groupSubTitle = 'Agrupamento: ' + (mpGroupBy === 'category' ? 'Categoria > Sector' : 'Sector > Categoria');
+      setupSheetHeader(wsP, 'Matriz Mensal por Pessoa - ' + monthLabel, (filtersSummary ? filtersSummary + '  |  ' : '') + groupSubTitle, mpHeaders.length);
+      wsP.addRow(mpHeaders);
+      styleHeaderRow(wsP, 4);
+
+      summaryData.snapshots.forEach(function (sn, idx) {
+        var hCell = wsP.getRow(4).getCell(idx + 2);
+        if (sn.holiday) hCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB45309' } };
+        else if (sn.isWeekend) hCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF475569' } };
+      });
+
+      var absByMemberDay = {};
+      summaryData.days.forEach(function (iso) {
+        var dayAbs = App.Store.getAbsencesOnDay(iso, {
+          includePending: mpOpts.includePending !== false,
+          reason: mpOpts.reason || 'ALL'
+        });
+        dayAbs.forEach(function (ab) {
+          var key = ab.memberId + '|' + iso;
+          if (!absByMemberDay[key]) absByMemberDay[key] = [];
+          absByMemberDay[key].push(ab);
+        });
+      });
+
+      var isBySector = mpGroupBy !== 'category';
+      var visibleSectors = (App.Store && App.Store.Permissions && App.Store.Permissions.getVisibleSectors)
+        ? App.Store.Permissions.getVisibleSectors()
+        : App.CONFIG.SECTORS;
+      var topDefs = isBySector
+        ? visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
+        : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; });
+      var subDefs = isBySector
+        ? App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; })
+        : visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; });
+
+      function addMpBanner(label, isSub) {
+        var r = wsP.addRow([label]);
+        wsP.mergeCells(r.number, 1, r.number, mpHeaders.length);
+        r.height = 18;
+        r.getCell(1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: isSub ? 'FF334155' : 'FF1E293B' } };
+        r.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isSub ? 'FFF1F5F9' : 'FFE2E8F0' } };
+        r.getCell(1).border = THIN_BORDER;
+      }
+
+      topDefs.forEach(function (top) {
+        var topMembers = mpMembers.filter(function (m) {
+          return isBySector ? m.sector === top.id : m.category === top.id;
+        });
+        if (!topMembers.length) return;
+        addMpBanner(top.label + ' (' + topMembers.length + ')', false);
+
+        subDefs.forEach(function (sub) {
+          var subMembers = topMembers.filter(function (m) {
+            return isBySector ? m.category === sub.id : m.sector === sub.id;
+          });
+          if (!subMembers.length) return;
+          addMpBanner('  ' + sub.label + ' (' + subMembers.length + ')', true);
+
+          subMembers.forEach(function (m) {
+            var rowLabel = App.formatMemberName(m) + ' (' + m.sector + ' · ' + App.getCategoryMeta(m.category).short + ')';
+            var rowVals = [rowLabel];
+            var cellStyles = [null];
+
+            summaryData.days.forEach(function (iso) {
+              if (!App.Store.isMemberActiveOnDate(m, iso)) {
+                rowVals.push('—');
+                cellStyles.push({ outside: true });
+                return;
+              }
+              var mAbs = absByMemberDay[m.id + '|' + iso] || [];
+              if (mAbs.length > 0) {
+                var ab = mAbs[0];
+                var rMeta = App.getReasonMeta(ab.reason);
+                var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
+                var txt = ab.status === 'pendente' ? '(P)' : (pMeta.short || rMeta.label.slice(0, 1).toUpperCase());
+                rowVals.push(txt);
+                cellStyles.push({ bg: hexArgb(rMeta.bg), fg: hexArgb(rMeta.text) });
+              } else {
+                rowVals.push('');
+                cellStyles.push(null);
+              }
+            });
+
+            var mr = wsP.addRow(rowVals);
+            mr.height = 18;
+            mr.eachCell({ includeEmpty: true }, function (cell, colN) {
+              cell.border = THIN_BORDER;
+              cell.font = { name: 'Calibri', size: 9.5, color: { argb: 'FF0F172A' }, bold: colN === 1 };
+              cell.alignment = { vertical: 'middle', horizontal: colN === 1 ? 'left' : 'center' };
+              if (colN >= 2 && colN <= numDays + 1) {
+                var st = cellStyles[colN - 1];
+                var sn = summaryData.snapshots[colN - 2];
+                if (st && st.outside) {
+                  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+                  cell.font = { name: 'Calibri', size: 9.5, color: { argb: 'FF94A3B8' } };
+                } else if (st && st.bg) {
+                  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: st.bg } };
+                  cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: st.fg } };
+                } else if (sn && sn.holiday) {
+                  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+                } else if (sn && sn.isWeekend) {
+                  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+                }
+              }
+            });
+          });
+        });
+      });
+
+      wsP.getColumn(1).width = 34;
+      for (var colP = 2; colP <= numDays + 1; colP++) wsP.getColumn(colP).width = 5.5;
+      addFooterRow(wsP, mpHeaders.length);
+    }
+
+    // Aba seguinte: Alertas e Feriados do Mês
     var ws2 = wb.addWorksheet('Alertas e Feriados');
     setupSheetHeader(ws2, 'Alertas de Cobertura e Feriados - ' + monthLabel, filtersSummary || '', 5);
     ws2.addRow(['Tipo', 'Data', 'Sector', 'Regra / Feriado', 'Detalhe']);

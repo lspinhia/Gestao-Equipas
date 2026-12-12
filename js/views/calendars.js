@@ -17,6 +17,7 @@
     monthlyGroupBy: 'sector', // 'sector' | 'category'
     monthlyCollapsed: {},
     weeklyCollapsed: {},
+    alertsCollapsed: false,
     listYearScope: 'all', // 'all' | 'year'
     anchorDate: D.todayISO(),
     filters: {
@@ -57,6 +58,7 @@
       if (parsed.monthlyGroupBy === 'sector' || parsed.monthlyGroupBy === 'category') ui.monthlyGroupBy = parsed.monthlyGroupBy;
       if (parsed.weeklyGroupBy === 'sector' || parsed.weeklyGroupBy === 'category') ui.weeklyGroupBy = parsed.weeklyGroupBy;
       if (parsed.listYearScope === 'all' || parsed.listYearScope === 'year') ui.listYearScope = parsed.listYearScope;
+      if (typeof parsed.alertsCollapsed === 'boolean') ui.alertsCollapsed = parsed.alertsCollapsed;
       if (isPlainObject(parsed.monthlyCollapsed)) ui.monthlyCollapsed = sanitizeCollapsedMap(parsed.monthlyCollapsed);
       if (isPlainObject(parsed.weeklyCollapsed)) ui.weeklyCollapsed = sanitizeCollapsedMap(parsed.weeklyCollapsed);
     } catch (e) {}
@@ -72,6 +74,7 @@
         monthlyGroupBy: ui.monthlyGroupBy,
         weeklyGroupBy: ui.weeklyGroupBy,
         listYearScope: ui.listYearScope,
+        alertsCollapsed: ui.alertsCollapsed,
         monthlyCollapsed: ui.monthlyCollapsed,
         weeklyCollapsed: ui.weeklyCollapsed
       }));
@@ -1227,6 +1230,7 @@
       '      <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="list-export-csv">Exportar CSV</button>' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="list-export-xlsx">Exportar XLSX</button>' +
+      '        <button type="button" class="btn btn-secondary btn-sm" id="list-export-ics" title="Exportar ausências filtradas para Outlook / Google Calendar (.ics)">Exportar .ICS</button>' +
       '        <button type="button" class="btn btn-primary btn-sm" id="list-export-pdf">Exportar PDF</button>' +
       '      </div>' +
       '    </div>' +
@@ -1250,6 +1254,61 @@
     );
   }
 
+  function renderUpcomingAlertsPanel() {
+    if (!App.Store || typeof App.Store.getUpcomingAlerts !== 'function') return '';
+    var alerts = App.Store.getUpcomingAlerts({ evalDaysAhead: 30, covDaysAhead: 14 });
+    var totalCount = alerts.pendingApprovals.length + alerts.upcomingEvaluations.length + alerts.upcomingCoverageAlerts.length;
+    if (totalCount === 0) return '';
+
+    var summaryParts = [];
+    if (alerts.pendingApprovals.length > 0) summaryParts.push(alerts.pendingApprovals.length + ' pedido(s) pendente(s)');
+    if (alerts.upcomingCoverageAlerts.length > 0) summaryParts.push(alerts.upcomingCoverageAlerts.length + ' alerta(s) cobertura (14d)');
+    if (alerts.upcomingEvaluations.length > 0) summaryParts.push(alerts.upcomingEvaluations.length + ' avaliação(ões) (30d)');
+
+    var bodyHtml = '';
+    if (!ui.alertsCollapsed) {
+      var pills = [];
+      if (alerts.pendingApprovals.length > 0) {
+        pills.push(
+          '<button type="button" class="alert-pill-btn warn" data-jump-route="aprovacoes">' +
+          '⏳ <strong>' + alerts.pendingApprovals.length + '</strong> pedido(s) para aprovar' +
+          '</button>'
+        );
+      }
+      alerts.upcomingCoverageAlerts.slice(0, 6).forEach(function (al) {
+        var catLbl = al.category === 'TOTAL' ? 'Total' : (App.getCategoryMeta(al.category).short || al.category);
+        pills.push(
+          '<button type="button" class="alert-pill-btn danger" data-open-day="' + App.escapeHtml(al.date) + '" title="Ver detalhe diário">' +
+          '⚠ ' + D.formatDatePT(al.date) + ' · ' + App.escapeHtml(al.sector) + ' (' + App.escapeHtml(catLbl) + ': ' + D.formatNumberPT(al.actualPresent) + '/' + al.minPresent + ')' +
+          '</button>'
+        );
+      });
+      if (alerts.upcomingCoverageAlerts.length > 6) {
+        pills.push('<span style="font-size:11.5px;color:var(--text-light);">+' + (alerts.upcomingCoverageAlerts.length - 6) + ' alerta(s)</span>');
+      }
+      alerts.upcomingEvaluations.slice(0, 4).forEach(function (ev) {
+        var m = App.Store.getMemberById(ev.memberId);
+        var mName = m ? App.formatMemberName(m) : 'Interno';
+        pills.push(
+          '<button type="button" class="alert-pill-btn info" data-jump-intern-evals="1" title="Abrir avaliações de internos">' +
+          '📅 ' + D.formatDatePT(ev.evaluationDate) + ' · ' + App.escapeHtml(mName) +
+          '</button>'
+        );
+      });
+      bodyHtml = '<div class="alerts-panel-body">' + pills.join('') + '</div>';
+    }
+
+    return (
+      '<div class="alerts-panel no-print" id="upcoming-alerts-panel">' +
+      '  <div class="alerts-panel-head" id="btn-toggle-alerts-panel" role="button" tabindex="0" aria-expanded="' + (!ui.alertsCollapsed ? 'true' : 'false') + '">' +
+      '    <div><span class="mp-group-chevron">' + (ui.alertsCollapsed ? '▸' : '▾') + '</span> <strong>Avisos Próximos:</strong> <span>' + App.escapeHtml(summaryParts.join(' · ')) + '</span></div>' +
+      '    <small style="color:var(--text-light);">' + (ui.alertsCollapsed ? 'Mostrar' : 'Ocultar') + '</small>' +
+      '  </div>' +
+      bodyHtml +
+      '</div>'
+    );
+  }
+
   function render() {
     var bodyHtml = '';
     if (ui.subView === 'anual') bodyHtml = renderAnnualView();
@@ -1259,7 +1318,7 @@
     else if (ui.subView === 'diario') bodyHtml = renderDailyView();
     else bodyHtml = renderListView();
 
-    return '<div class="stack-md">' + renderToolbar() + bodyHtml + '</div>';
+    return '<div class="stack-md">' + renderToolbar() + renderUpcomingAlertsPanel() + bodyHtml + '</div>';
   }
 
   function navigatePeriod(delta) {
@@ -1322,6 +1381,37 @@
         ui.subView = btn.getAttribute('data-subview');
         saveCalendarPrefs();
         rerender();
+      });
+    });
+
+    var toggleAlertsBtn = container.querySelector('#btn-toggle-alerts-panel');
+    if (toggleAlertsBtn) {
+      function toggleAlertsPanel() {
+        ui.alertsCollapsed = !ui.alertsCollapsed;
+        saveCalendarPrefs();
+        rerender();
+      }
+      toggleAlertsBtn.addEventListener('click', toggleAlertsPanel);
+      toggleAlertsBtn.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleAlertsPanel();
+        }
+      });
+    }
+
+    container.querySelectorAll('[data-jump-route]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        App.Router.navigate(btn.getAttribute('data-jump-route'));
+      });
+    });
+
+    container.querySelectorAll('[data-jump-intern-evals]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (App.Views && App.Views.Interns && App.Views.Interns.setSubTab) {
+          App.Views.Interns.setSubTab('avaliacoes');
+        }
+        App.Router.navigate('internos');
       });
     });
 
@@ -1637,6 +1727,23 @@
     var listPdfBtn = container.querySelector('#list-export-pdf');
     if (listPdfBtn) listPdfBtn.addEventListener('click', runCurrentViewPDF);
 
+    var listIcsBtn = container.querySelector('#list-export-ics');
+    if (listIcsBtn) {
+      listIcsBtn.addEventListener('click', function () {
+        try {
+          var recs = getFilteredListRecords();
+          if (recs.length === 0) {
+            App.UI.toast('Sem ausências filtradas para exportar.', 'warning');
+            return;
+          }
+          App.IcsExport.exportAbsencesICS(recs, 'ausencias_equipa_' + D.todayISO() + '.ics');
+          App.UI.toast('Calendário .ICS exportado (' + recs.length + ' evento(s)).', 'success');
+        } catch (err) {
+          App.UI.toast('Erro ao exportar .ICS: ' + err.message, 'error');
+        }
+      });
+    }
+
     var sumExportBtn = container.querySelector('#summary-export-csv');
     if (sumExportBtn) {
       sumExportBtn.addEventListener('click', function () {
@@ -1670,7 +1777,12 @@
           var activeSecSum = getNormalizedSectorsFilter();
           var visibleIdsSum = getVisibleSectorIds();
           var summary = 'Sectores: ' + (visibleIdsSum.length === 1 ? visibleIdsSum[0] : (activeSecSum.length === visibleIdsSum.length ? 'Todos' : activeSecSum.join(', ')));
-          await App.XlsxExport.exportMonthlySummaryXLSX(sData, summary);
+          await App.XlsxExport.exportMonthlySummaryXLSX(sData, summary, {
+            groupBy: ui.monthlyGroupBy,
+            filters: getActiveFilterObj(),
+            reason: ui.filters.reason,
+            includePending: ui.filters.includePending
+          });
           App.UI.toast('Matriz mensal exportada para XLSX.', 'success');
         } catch (err) {
           App.UI.toast('Erro ao exportar XLSX: ' + err.message, 'error');

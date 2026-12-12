@@ -402,7 +402,10 @@
       '<div class="card">' +
       '  <div class="card-header">' +
       '    <h3 class="card-title">Estágios &amp; Rotações (' + rotations.length + ')</h3>' +
+      '    <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">' +
+      '      <button type="button" class="btn btn-secondary btn-sm" id="int-rot-export-ics" title="Exportar estágios filtrados para Outlook / Google Calendar (.ics)">Exportar .ICS</button>' +
       (canCreateAny ? '<button type="button" class="btn btn-primary btn-sm" id="btn-add-rotation">+ Novo Estágio / Rotação</button>' : '') +
+      '    </div>' +
       '  </div>' +
       '  <div class="filters-row no-print" style="margin-bottom:12px;">' +
       '    <select class="input-select" id="rot-flt-sector" aria-label="Filtrar estágios por sector">' + sectorOpts + '</select>' +
@@ -533,7 +536,10 @@
       '<div class="card">' +
       '  <div class="card-header">' +
       '    <div><h3 class="card-title">Avaliações de Internos (' + evals.length + ')</h3><small style="color:var(--text-light);">IFE Medicina Interna: Anual e Estágio Externo (com ano de internato) · Restantes IFE e IFG: Estágio</small></div>' +
+      '    <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">' +
+      '      <button type="button" class="btn btn-secondary btn-sm" id="int-eval-export-ics" title="Exportar avaliações filtradas para Outlook / Google Calendar (.ics)">Exportar .ICS</button>' +
       (canCreateAny ? '<button type="button" class="btn btn-primary btn-sm" id="btn-add-evaluation">+ Nova Avaliação</button>' : '') +
+      '    </div>' +
       '  </div>' +
       '  <div class="filters-row no-print" style="margin-bottom:12px;">' +
       '    <select class="input-select" id="ev-flt-sector" aria-label="Filtrar avaliações por sector">' + sectorOpts + '</select>' +
@@ -815,7 +821,13 @@
         var rotsCount = getVisibleRotations().filter(function (r) { return r.memberId === id; }).length;
         var msg = 'Tem a certeza que pretende remover "' + App.formatMemberName(member) + '" da equipa e da lista de Internos?' +
           (rotsCount > 0 ? '\n\nSerão também eliminados ' + rotsCount + ' estágio(s) e ausências associadas.' : '');
-        if (!global.confirm(msg)) return;
+        var confirmed = await App.Modals.openConfirmModal({
+          title: 'Remover interno',
+          message: msg,
+          confirmLabel: 'Remover',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteMember(id);
           App.UI.toast('Interno removido.', 'info');
@@ -848,7 +860,13 @@
 
     container.querySelectorAll('[data-del-rot]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        if (!global.confirm('Eliminar este estágio? Se for Estágio Externo, a ausência associada nos Calendários também será removida.')) return;
+        var confirmed = await App.Modals.openConfirmModal({
+          title: 'Eliminar estágio',
+          message: 'Eliminar este estágio? Se for Estágio Externo, a ausência associada nos Calendários também será removida.',
+          confirmLabel: 'Eliminar',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteInternRotation(btn.getAttribute('data-del-rot'));
           App.UI.toast('Estágio eliminado.', 'info');
@@ -869,7 +887,13 @@
 
     container.querySelectorAll('[data-del-eval]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        if (!global.confirm('Tem a certeza que pretende eliminar esta avaliação?')) return;
+        var confirmed = await App.Modals.openConfirmModal({
+          title: 'Eliminar avaliação',
+          message: 'Tem a certeza que pretende eliminar esta avaliação?',
+          confirmLabel: 'Eliminar',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteInternEvaluation(btn.getAttribute('data-del-eval'));
           App.UI.toast('Avaliação eliminada.', 'info');
@@ -1021,12 +1045,51 @@
         }
       });
     }
+
+    var rotIcsBtn = container.querySelector('#int-rot-export-ics');
+    if (rotIcsBtn) {
+      rotIcsBtn.addEventListener('click', function () {
+        try {
+          var rots = getFilteredRotations();
+          if (rots.length === 0) {
+            App.UI.toast('Sem estágios filtrados para exportar.', 'warning');
+            return;
+          }
+          App.IcsExport.exportInternEventsICS(rots, [], 'estagios_internos_' + D.todayISO() + '.ics', 'Estágios de Internos');
+          App.UI.toast('Estágios exportados para .ICS (' + rots.length + ').', 'success');
+        } catch (err) {
+          App.UI.toast('Erro ao exportar .ICS: ' + err.message, 'error');
+        }
+      });
+    }
+
+    var evalIcsBtn = container.querySelector('#int-eval-export-ics');
+    if (evalIcsBtn) {
+      evalIcsBtn.addEventListener('click', function () {
+        try {
+          var evs = getFilteredEvaluations();
+          if (evs.length === 0) {
+            App.UI.toast('Sem avaliações filtradas para exportar.', 'warning');
+            return;
+          }
+          App.IcsExport.exportInternEventsICS([], evs, 'avaliacoes_internos_' + D.todayISO() + '.ics', 'Avaliações de Internos');
+          App.UI.toast('Avaliações exportadas para .ICS (' + evs.length + ').', 'success');
+        } catch (err) {
+          App.UI.toast('Erro ao exportar .ICS: ' + err.message, 'error');
+        }
+      });
+    }
   }
 
   App.Views = App.Views || {};
   App.Views.Interns = {
     render: render,
     bind: bind,
-    setEvalAlert: setEvalAlert
+    setEvalAlert: setEvalAlert,
+    setSubTab: function (tab) {
+      if (tab === 'lista' || tab === 'estagios' || tab === 'avaliacoes' || tab === 'mapa') {
+        ui.subTab = tab;
+      }
+    }
   };
 })(window);

@@ -66,6 +66,8 @@ function createAppSandbox(initialStorage) {
   load('js/seed.js');
   load('js/store.js');
   load('js/pdf-export.js');
+  load('js/xlsx-export.js');
+  load('js/ics-export.js');
   load('js/views/calendars.js');
   load('js/views/management.js');
 
@@ -313,21 +315,220 @@ function testCalendarsAndPdfExports() {
   load('js/views/calendars.js'); // reload module cleanly against same localStorage
   assert(App.Views.Calendars.render().indexOf('id="wk-toggle-all"') >= 0, 'Reloaded Calendars restores persisted semanal view');
 
-  // Test PDF generation (Weekly 2-level + Monthly Summary 2-page)
+  // Test PDF generation (Weekly 2-level + Monthly Summary 2-page) with zero width overflow warnings
   const savedPdfs = [];
-  const JsPdfCtor = (sandbox.jspdf && sandbox.jspdf.jsPDF) || sandbox.jsPDF;
-  JsPdfCtor.API.save = function (filename) {
-    savedPdfs.push({ filename: filename, pages: this.getNumberOfPages(), bytes: this.output('arraybuffer').byteLength });
+  const pdfWarnings = [];
+  const origWarn = sandbox.console.warn;
+  const origLog = sandbox.console.log;
+  sandbox.console.warn = function () {
+    const msg = Array.prototype.slice.call(arguments).join(' ');
+    if (msg.indexOf('could not fit page') >= 0) pdfWarnings.push(msg);
   };
-  App.PdfExport.exportWeeklyPDF('2026-07-06', 'sector', { filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' }, reason: 'ALL', includePending: true });
-  const days = Array.from({ length: 31 }, function (_, idx) {
-    return '2026-07-' + String(idx + 1).padStart(2, '0');
-  });
-  const snapshots = days.map(function (iso) { return App.Store.getDaySnapshot(iso, { includePending: true, reason: 'ALL', filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' } }); });
-  App.PdfExport.exportMonthlySummaryPDF({ year: 2026, month: 6, days: days, snapshots: snapshots }, { filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' }, reason: 'ALL', includePending: true, groupBy: 'sector' });
+  sandbox.console.log = function () {
+    const msg = Array.prototype.slice.call(arguments).join(' ');
+    if (msg.indexOf('could not fit page') >= 0) pdfWarnings.push(msg);
+  };
+  try {
+    const JsPdfCtor = (sandbox.jspdf && sandbox.jspdf.jsPDF) || sandbox.jsPDF;
+    JsPdfCtor.API.save = function (filename) {
+      savedPdfs.push({ filename: filename, pages: this.getNumberOfPages(), bytes: this.output('arraybuffer').byteLength });
+    };
+    App.PdfExport.exportWeeklyPDF('2026-07-06', 'sector', { filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' }, reason: 'ALL', includePending: true });
+    const days = Array.from({ length: 31 }, function (_, idx) {
+      return '2026-07-' + String(idx + 1).padStart(2, '0');
+    });
+    const snapshots = days.map(function (iso) { return App.Store.getDaySnapshot(iso, { includePending: true, reason: 'ALL', filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' } }); });
+    App.PdfExport.exportMonthlySummaryPDF({ year: 2026, month: 6, days: days, snapshots: snapshots }, { filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' }, reason: 'ALL', includePending: true, groupBy: 'sector' });
+  } finally {
+    sandbox.console.warn = origWarn;
+    sandbox.console.log = origLog;
+  }
 
+  assert.strictEqual(pdfWarnings.length, 0, '31-day Monthly Summary PDF must have zero width overflow warnings: ' + pdfWarnings.join('; '));
   assert.strictEqual(savedPdfs.length, 2, 'Both Weekly and Monthly Summary PDFs should generate without errors');
   assert(savedPdfs[1].pages >= 2, 'Monthly Summary PDF should include at least 2 pages (FTE matrix + Person matrix)');
+}
+
+async function testMonthlySummaryXlsx() {
+  const sampleData = {
+    members: [
+      { id: 'm1', title: 'Dr.', name: 'Ana Silva', email: 'ana@x.pt', sector: '1-D', category: 'Especialista', role: 'coordenador', vacationAllowance: 22, active: true },
+      { id: 'm2', title: 'Dr.', name: 'Bruno Costa', email: 'bruno@x.pt', sector: '2-A', category: 'Interno Formação Específica', role: 'membro', vacationAllowance: 22, active: true }
+    ],
+    absences: [
+      { id: 'a1', memberId: 'm1', startDate: '2026-07-10', endDate: '2026-07-10', reason: 'Férias', period: 'full', status: 'aprovada', notes: '' }
+    ],
+    internRotations: [],
+    internEvaluations: [],
+    coverageRules: [],
+    settings: { customHolidays: [], alertOnlyWorkingDays: true },
+    demoUserId: 'm1'
+  };
+  const { sandbox } = createAppSandbox({ gestao_pessoas_v2: JSON.stringify(sampleData) });
+  const sheetsCreated = [];
+  function FakeCell() { return { value: null, font: null, fill: null, border: null, alignment: null, numFmt: null }; }
+  function FakeRow(num, vals) {
+    const cells = [];
+    const arr = Array.isArray(vals) ? vals : [];
+    for (let i = 0; i < arr.length; i++) {
+      const c = FakeCell();
+      c.value = arr[i];
+      cells.push(c);
+    }
+    return {
+      number: num,
+      height: 18,
+      getCell: function (idx) { while (cells.length < idx) cells.push(FakeCell()); return cells[idx - 1]; },
+      eachCell: function (_opts, fn) {
+        const cb = typeof _opts === 'function' ? _opts : fn;
+        for (let i = 0; i < cells.length; i++) cb(cells[i], i + 1);
+      }
+    };
+  }
+  sandbox.ExcelJS = {
+    Workbook: function () {
+      this.addWorksheet = function (name) {
+        const rows = [];
+        const cols = {};
+        const sheet = {
+          name: name,
+          rows: rows,
+          addRow: function (vals) { const r = FakeRow(rows.length + 1, vals); rows.push(r); return r; },
+          getRow: function (n) { while (rows.length < n) rows.push(FakeRow(rows.length + 1, [])); return rows[n - 1]; },
+          getColumn: function (n) { if (!cols[n]) cols[n] = { width: 10, eachCell: function () {} }; return cols[n]; },
+          mergeCells: function () {},
+          columns: []
+        };
+        sheetsCreated.push(sheet);
+        return sheet;
+      };
+      this.xlsx = { writeBuffer: async function () { return new ArrayBuffer(16); } };
+    }
+  };
+  sandbox.Blob = function (parts) { this.parts = parts; };
+  sandbox.URL = { createObjectURL: function () { return 'blob:test'; }, revokeObjectURL: function () {} };
+  sandbox.document.body = { appendChild: function () {}, removeChild: function () {} };
+  sandbox.document.createElement = function () { return { href: '', download: '', click: function () {}, style: {}, setAttribute: function () {} }; };
+
+  sandbox.App.Store.init();
+  const days = Array.from({ length: 31 }, function (_, idx) { return '2026-07-' + String(idx + 1).padStart(2, '0'); });
+  const snapshots = days.map(function (iso) { return sandbox.App.Store.getDaySnapshot(iso, { includePending: true, reason: 'ALL', filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' } }); });
+  await sandbox.App.XlsxExport.exportMonthlySummaryXLSX({ year: 2026, month: 6, days: days, snapshots: snapshots }, 'Sectores: Todos', {
+    groupBy: 'sector',
+    filters: { sectors: ['1-D', '2-A'], category: 'ALL', memberId: 'ALL' },
+    reason: 'ALL',
+    includePending: true
+  });
+
+  const names = sheetsCreated.map(function (s) { return s.name; });
+  assert.deepStrictEqual(names, ['Resumo Mensal', 'Matriz por Pessoa', 'Alertas e Feriados'], 'XLSX should include Matriz por Pessoa 2nd sheet');
+  const personSheet = sheetsCreated[1];
+  const rowTexts = personSheet.rows.map(function (r) { return String(r.getCell(1).value || ''); });
+  assert(rowTexts.some(function (t) { return t.indexOf('Sector 1-D') >= 0; }), 'Matriz por Pessoa sheet should include Sector 1-D banner');
+  assert(rowTexts.some(function (t) { return t.indexOf('Ana Silva') >= 0; }), 'Matriz por Pessoa sheet should include member rows');
+}
+
+function testIcsExport() {
+  const { sandbox } = createAppSandbox();
+  const App = sandbox.App;
+  const ics = App.IcsExport.buildAbsencesICS([{
+    absence: { id: 'abs-1', memberId: 'm1', startDate: '2026-08-10', endDate: '2026-08-12', period: 'full', reason: 'Férias', status: 'aprovada', notes: 'Verão' },
+    member: { id: 'm1', title: 'Dr.', name: 'Ana Silva', sector: '1-D', category: 'Especialista' }
+  }]);
+  assert(ics.indexOf('\r\n') >= 0, 'ICS must use CRLF line endings');
+  assert(ics.indexOf('BEGIN:VCALENDAR') === 0 && ics.indexOf('END:VCALENDAR') >= 0, 'ICS must contain VCALENDAR');
+  assert(ics.indexOf('DTSTART;VALUE=DATE:20260810') >= 0, 'ICS DTSTART must be 20260810');
+  assert(ics.indexOf('DTEND;VALUE=DATE:20260813') >= 0, 'ICS DTEND must be exclusive (+1 day = 20260813)');
+
+  const internIcs = App.IcsExport.buildInternEventsICS(
+    [{ id: 'r1', memberId: 'm2', title: 'Cardiologia', location: 'Piso 4', rotationType: 'externo', startDate: '2026-09-01', endDate: '2026-09-30', notes: '' }],
+    [{ id: 'e1', memberId: 'm2', evaluationType: 'anual', residencyYear: '2.º Ano', subject: 'Avaliação 2.º Ano', evaluationDate: '2026-10-15', juryMember1: 'Dr. A', notes: '' }]
+  );
+  assert(internIcs.indexOf('Estágio:') >= 0 && internIcs.indexOf('Avaliação:') >= 0, 'Intern ICS should contain rotation and evaluation events');
+}
+
+async function testAuditAndUpcomingAlerts() {
+  const today = new Date();
+  function addDays(n) {
+    const d = new Date(today.getTime() + n * 86400000);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  const evalIso = addDays(5);
+  const absIso = addDays(1);
+
+  const sampleData = {
+    members: [
+      { id: 'coord1', title: 'Dr.', name: 'Ana Coord', email: 'ana@x.pt', sector: 'Coordenação', category: 'Especialista', role: 'coordenador', vacationAllowance: 22, active: true },
+      { id: 'gest1', title: 'Dr.', name: 'Bruno Gestor', email: 'bruno@x.pt', sector: '1-D', category: 'Especialista', role: 'gestor_sector', vacationAllowance: 22, active: true },
+      { id: 'int1', title: 'Dr.', name: 'Diogo Interno', email: 'diogo@x.pt', sector: '1-D', category: 'Interno Formação Específica', role: 'membro', vacationAllowance: 22, active: true }
+    ],
+    absences: [
+      { id: 'p1', memberId: 'int1', startDate: absIso, endDate: absIso, reason: 'Férias', period: 'full', status: 'pendente', notes: '' }
+    ],
+    internRotations: [],
+    internEvaluations: [
+      { id: 'ev1', memberId: 'int1', evaluationType: 'anual', residencyYear: '1.º Ano', evaluationDate: evalIso, juryMember1: 'Dr. X', notes: '' }
+    ],
+    coverageRules: [
+      { id: 'r1', sector: '1-D', category: 'TOTAL', minPresent: 5 }
+    ],
+    settings: { customHolidays: [], alertOnlyWorkingDays: true },
+    demoUserId: 'coord1'
+  };
+
+  const { sandbox } = createAppSandbox({ gestao_pessoas_v2: JSON.stringify(sampleData) });
+  const App = sandbox.App;
+  App.Store.init();
+
+  const upcoming = App.Store.getUpcomingAlerts({ evalDaysAhead: 30, covDaysAhead: 14 });
+  assert.strictEqual(upcoming.pendingApprovals.length, 1, 'Should detect 1 pending approval');
+  assert.strictEqual(upcoming.upcomingEvaluations.length, 1, 'Should detect 1 upcoming evaluation within 30 days');
+  assert(upcoming.upcomingCoverageAlerts.length > 0, 'Should detect upcoming coverage alerts for minPresent=5');
+
+  // Coordinator action creates audit log hidden from Gestor de Sector, while Gestor action is visible to both
+  await App.Store.saveAbsence({ memberId: 'coord1', startDate: absIso, endDate: absIso, reason: 'Folgas', period: 'full' });
+  App.Store.setDemoUser('gest1');
+  await App.Store.decideAbsence('p1', 'aprovada', 'OK');
+
+  const gestorLogs = App.Store.getVisibleAuditLogs();
+  assert.strictEqual(gestorLogs.length, 1, 'Gestor should see only non-coordinator audit logs in own sector');
+  assert.strictEqual(gestorLogs[0].action, 'aprovar');
+
+  App.Store.setDemoUser('coord1');
+  assert.strictEqual(App.Store.getVisibleAuditLogs().length, 2, 'Coordinator should see all audit logs');
+}
+
+function testNoNativeDialogsAndGenerateChecksums() {
+  const jsFiles = [];
+  function walk(dir) {
+    fs.readdirSync(dir, { withFileTypes: true }).forEach(function (e) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile() && /\.js$/i.test(e.name)) jsFiles.push(full);
+    });
+  }
+  walk(path.join(rootDir, 'js'));
+  jsFiles.forEach(function (f) {
+    const code = fs.readFileSync(f, 'utf8');
+    assert(!/\b(global|window)\.(confirm|prompt|alert)\s*\(/.test(code), 'Native confirm/prompt/alert should not exist in ' + path.relative(rootDir, f));
+  });
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gp-sha-test-'));
+  try {
+    const distDir = path.join(tmpDir, 'dist');
+    fs.mkdirSync(distDir, { recursive: true });
+    fs.copyFileSync(path.join(rootDir, 'desktop/generate-checksums.js'), path.join(tmpDir, 'generate-checksums.js'));
+    fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test', version: '1.3.0' }), 'utf8');
+    fs.writeFileSync(path.join(distDir, 'Gestao-de-Pessoas-Setup-1.3.0.exe'), 'setup-bytes');
+    fs.writeFileSync(path.join(distDir, 'Gestao-de-Pessoas-Portable.exe'), 'portable-bytes');
+
+    execFileSync(process.execPath, [path.join(tmpDir, 'generate-checksums.js')], { cwd: tmpDir, stdio: 'pipe' });
+    const sums = fs.readFileSync(path.join(distDir, 'SHA256SUMS.txt'), 'utf8');
+    assert(/^[a-f0-9]{64}  Gestao-de-Pessoas-Setup-1\.3\.0\.exe$/m.test(sums), 'SHA256SUMS.txt should include Setup checksum');
+    assert(/^[a-f0-9]{64}  Gestao-de-Pessoas-Portable\.exe$/m.test(sums), 'SHA256SUMS.txt should include Portable checksum');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 }
 
 function testAboutDownloadButtons() {
@@ -415,24 +616,30 @@ const tests = [
   ['Version sync across config, desktop, and sw', testVersionSync],
   ['Portuguese holidays and working-day calculations', testHolidaysAndWorkingDays],
   ['Role permissions and strict sector isolation', testPermissionsAndSectorIsolation],
-  ['Calendários features, prefs persistence, and PDF exports', testCalendarsAndPdfExports],
+  ['Calendários features, prefs persistence, and 31-day PDF exports', testCalendarsAndPdfExports],
+  ['Monthly Summary XLSX 2nd sheet (Matriz por Pessoa)', testMonthlySummaryXlsx],
+  ['iCalendar (.ics) RFC 5545 export', testIcsExport],
+  ['Audit log isolation and upcoming alerts panel data', testAuditAndUpcomingAlerts],
   ['About view Windows download buttons', testAboutDownloadButtons],
   ['Update banner direct links and semver comparison', testUpdateBannerAndSemver],
-  ['Previous-version desktop executable archiving', testArchivePreviousDist]
+  ['Previous-version desktop executable archiving', testArchivePreviousDist],
+  ['No native confirm/prompt dialogs and SHA256SUMS generator', testNoNativeDialogsAndGenerateChecksums]
 ];
 
-let failed = 0;
-tests.forEach(function (pair) {
-  try {
-    pair[1]();
-    console.log('PASS:', pair[0]);
-  } catch (err) {
-    failed += 1;
-    console.error('FAIL:', pair[0], '->', err && err.stack ? err.stack : err);
+(async function runAll() {
+  let failed = 0;
+  for (const pair of tests) {
+    try {
+      await pair[1]();
+      console.log('PASS:', pair[0]);
+    } catch (err) {
+      failed += 1;
+      console.error('FAIL:', pair[0], '->', err && err.stack ? err.stack : err);
+    }
   }
-});
 
-if (failed > 0) {
-  process.exit(1);
-}
-console.log(`All ${tests.length} test suites passed.`);
+  if (failed > 0) {
+    process.exit(1);
+  }
+  console.log(`All ${tests.length} test suites passed.`);
+})();

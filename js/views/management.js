@@ -165,6 +165,38 @@
       );
     }).join('');
 
+    var auditSectionHtml = '';
+    if (user.role === 'coordenador' || user.role === 'gestor_sector') {
+      var auditLogs = (App.Store.getVisibleAuditLogs ? App.Store.getVisibleAuditLogs() : []).slice(0, 30);
+      var auditRows = auditLogs.map(function (entry) {
+        var dt = entry.createdAt ? entry.createdAt.slice(0, 16).replace('T', ' ') : '';
+        var actionLabels = { criar: 'Criar', editar: 'Editar', eliminar: 'Eliminar', aprovar: 'Aprovar', rejeitar: 'Rejeitar' };
+        var actionCls = entry.action === 'aprovar'
+          ? 'badge-status-aprovada'
+          : (entry.action === 'rejeitar' || entry.action === 'eliminar' ? 'badge-status-rejeitada' : 'badge-sector');
+        return (
+          '<tr>' +
+          '<td style="white-space:nowrap;font-size:12px;">' + App.escapeHtml(dt) + '</td>' +
+          '<td>' + App.escapeHtml(entry.actorName || 'Sistema') + '</td>' +
+          '<td><span class="badge ' + actionCls + '">' + App.escapeHtml(actionLabels[entry.action] || entry.action) + '</span></td>' +
+          '<td>' + App.escapeHtml(entry.sector || '—') + '</td>' +
+          '<td>' + App.escapeHtml(entry.summary || '') + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+      auditSectionHtml = (
+        '  <div class="card">' +
+        '    <div class="card-header">' +
+        '      <h3 class="card-title">Registo de Auditoria (Últimas Alterações &amp; Decisões)</h3>' +
+        '      <button type="button" class="btn btn-secondary btn-sm no-print" id="audit-export-csv">Exportar CSV</button>' +
+        '    </div>' +
+        '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Data / Hora</th><th>Utilizador</th><th>Ação</th><th>Sector</th><th>Detalhe</th></tr></thead><tbody>' +
+        (auditRows || '<tr><td colspan="5" class="empty-state">Sem alterações registadas até ao momento.</td></tr>') +
+        '    </tbody></table></div>' +
+        '  </div>'
+      );
+    }
+
     return (
       '<div class="stack-md">' +
       '  <div class="card-header" style="margin-bottom:0;"><h3 class="card-title">Pedidos Pendentes para Aprovação (' + pending.length + ')</h3></div>' +
@@ -174,6 +206,7 @@
       (recentDecided || '<tr><td colspan="6" class="empty-state">Sem histórico recente.</td></tr>') +
       '    </tbody></table></div>' +
       '  </div>' +
+      auditSectionHtml +
       '</div>'
     );
   }
@@ -739,7 +772,14 @@
 
     container.querySelectorAll('[data-reject-id]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        var note = global.prompt('Motivo da rejeição (opcional):', '') || '';
+        var note = await App.Modals.openPromptModal({
+          title: 'Rejeitar pedido',
+          message: 'Indique o motivo da rejeição (opcional):',
+          placeholder: 'Motivo da rejeição...',
+          confirmLabel: 'Rejeitar pedido',
+          danger: true
+        });
+        if (note === null) return;
         try {
           await App.Store.decideAbsence(btn.getAttribute('data-reject-id'), 'rejeitada', note);
           App.UI.toast('Pedido rejeitado.', 'warning');
@@ -748,6 +788,27 @@
         }
       });
     });
+
+    var auditCsvBtn = container.querySelector('#audit-export-csv');
+    if (auditCsvBtn) {
+      auditCsvBtn.addEventListener('click', function () {
+        var logs = App.Store.getVisibleAuditLogs ? App.Store.getVisibleAuditLogs() : [];
+        var headers = ['Data/Hora', 'Utilizador', 'Perfil', 'Ação', 'Entidade', 'Sector', 'Detalhe'];
+        var rows = logs.map(function (entry) {
+          return [
+            entry.createdAt || '',
+            entry.actorName || '',
+            entry.actorRole || '',
+            entry.action || '',
+            entry.entityType || '',
+            entry.sector || '',
+            entry.summary || ''
+          ];
+        });
+        App.Store.exportCSV('auditoria_' + D.todayISO() + '.csv', headers, rows);
+        App.UI.toast('Registo de auditoria exportado para CSV.', 'success');
+      });
+    }
   }
 
   function bindTeam(container, rerender) {
@@ -865,7 +926,13 @@
         var msg = 'Tem a certeza que pretende remover permanentemente "' + App.formatMemberName(member) + '" da equipa?' +
           (absCount > 0 ? '\n\nSerão também eliminados ' + absCount + ' registo(s) de ausência associados.' : '') +
           '\n\n(Se pretende apenas preservar o histórico, edite e desmarque "Membro ativo".)';
-        if (!global.confirm(msg)) return;
+        var confirmed = await App.Modals.openConfirmModal({
+          title: 'Remover membro da equipa',
+          message: msg,
+          confirmLabel: 'Remover',
+          danger: true
+        });
+        if (!confirmed) return;
         try {
           await App.Store.deleteMember(id);
           App.UI.toast('Elemento removido da equipa.', 'info');
@@ -1014,7 +1081,12 @@
     var pushLocal = container.querySelector('#btn-push-local');
     if (pushLocal) {
       pushLocal.addEventListener('click', async function () {
-        if (!global.confirm('Enviar os dados locais atuais para a Cloud? Use apenas se quiser migrar dados guardados localmente neste dispositivo para o Supabase.')) {
+        var confirmed = await App.Modals.openConfirmModal({
+          title: 'Enviar dados locais para a Cloud',
+          message: 'Enviar os dados locais atuais para a Cloud? Use apenas se quiser migrar dados guardados localmente neste dispositivo para o Supabase.',
+          confirmLabel: 'Enviar para Cloud'
+        });
+        if (!confirmed) {
           return;
         }
         try {
@@ -1079,8 +1151,14 @@
 
     var clearBtn = container.querySelector('#btn-clear-local');
     if (clearBtn) {
-      clearBtn.addEventListener('click', function () {
-        if (global.confirm('Limpar todos os dados locais guardados neste dispositivo?')) {
+      clearBtn.addEventListener('click', async function () {
+        var confirmed = await App.Modals.openConfirmModal({
+          title: 'Limpar dados locais',
+          message: 'Limpar todos os dados locais guardados neste dispositivo?',
+          confirmLabel: 'Limpar dados',
+          danger: true
+        });
+        if (confirmed) {
           App.Store.clearLocalData();
           App.UI.toast('Dados locais limpos.', 'success');
         }

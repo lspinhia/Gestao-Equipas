@@ -227,6 +227,36 @@
     };
   }
 
+  function mapAuditFromDb(row) {
+    return {
+      id: row.id,
+      createdAt: row.created_at,
+      actorId: row.actor_id || null,
+      actorName: row.actor_name || '',
+      actorRole: row.actor_role || '',
+      sector: row.sector || '',
+      action: row.action,
+      entityType: row.entity_type,
+      entityId: row.entity_id || null,
+      summary: row.summary || ''
+    };
+  }
+
+  function mapAuditToDb(entry) {
+    return {
+      id: entry.id,
+      created_at: entry.createdAt || new Date().toISOString(),
+      actor_id: entry.actorId || null,
+      actor_name: entry.actorName || '',
+      actor_role: entry.actorRole || '',
+      sector: entry.sector || '',
+      action: entry.action,
+      entity_type: entry.entityType,
+      entity_id: entry.entityId || null,
+      summary: entry.summary || ''
+    };
+  }
+
   async function getSession() {
     var sb = getClient();
     if (!sb) return null;
@@ -287,7 +317,8 @@
       sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       sb.rpc('get_anonymous_aggregates').then(function (r) { return r; }, function () { return { data: null }; }),
       sb.from('intern_rotations').select('*').order('start_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; }),
-      sb.from('intern_evaluations').select('*').order('evaluation_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; })
+      sb.from('intern_evaluations').select('*').order('evaluation_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; }),
+      sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200).then(function (r) { return r; }, function () { return { data: [] }; })
     ]);
 
     for (var i = 0; i < 4; i++) {
@@ -298,11 +329,13 @@
     var anonData = (results[4] && !results[4].error && results[4].data) ? results[4].data : { members: [], absences: [] };
     var rotationsRows = (results[5] && !results[5].error && Array.isArray(results[5].data)) ? results[5].data : [];
     var evaluationsRows = (results[6] && !results[6].error && Array.isArray(results[6].data)) ? results[6].data : [];
+    var auditRows = (results[7] && !results[7].error && Array.isArray(results[7].data)) ? results[7].data : [];
     return {
       members: (results[0].data || []).map(mapMemberFromDb),
       absences: (results[1].data || []).map(mapAbsenceFromDb),
       internRotations: rotationsRows.map(mapRotationFromDb),
       internEvaluations: evaluationsRows.map(mapEvaluationFromDb),
+      auditLogs: auditRows.map(mapAuditFromDb),
       anonMembers: Array.isArray(anonData.members) ? anonData.members : [],
       anonAbsences: Array.isArray(anonData.absences) ? anonData.absences : [],
       coverageRules: (results[2].data || []).map(mapRuleFromDb),
@@ -381,6 +414,18 @@
     return mapRuleFromDb(res.data);
   }
 
+  async function insertAuditLog(entry) {
+    try {
+      var sb = getClient();
+      if (!sb) return null;
+      var res = await sb.from('audit_logs').insert(mapAuditToDb(entry)).select().single();
+      if (res.error) return null;
+      return mapAuditFromDb(res.data);
+    } catch (err) {
+      return null;
+    }
+  }
+
   async function saveSettings(settings) {
     var sb = getClient();
     var res = await sb.from('app_settings').upsert({
@@ -430,6 +475,7 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'intern_evaluations' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coverage_rules' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'audit_logs' }, onChange)
       .subscribe();
   }
 
@@ -463,6 +509,7 @@
     upsertInternEvaluation: upsertInternEvaluation,
     deleteInternEvaluation: deleteInternEvaluation,
     upsertCoverageRule: upsertCoverageRule,
+    insertAuditLog: insertAuditLog,
     saveSettings: saveSettings,
     pushLocalDataToCloud: pushLocalDataToCloud,
     subscribeRealtime: subscribeRealtime,

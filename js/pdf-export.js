@@ -532,17 +532,18 @@
     })).concat([Math.round(sumRt / Math.max(1, numDays)) + '%']));
     rowMeta.push({ type: 'normal' });
 
-    var colStyles = { 0: { halign: 'left', cellWidth: 42, fontStyle: 'bold' } };
-    for (var d = 1; d <= numDays; d++) colStyles[d] = { halign: 'center', cellWidth: 6.9 };
-    colStyles[numDays + 1] = { halign: 'right', cellWidth: 10, fontStyle: 'bold' };
+    var colStyles = { 0: { halign: 'left', minCellWidth: 38, fontStyle: 'bold', cellPadding: { top: 1.0, right: 1.0, bottom: 1.0, left: 1.0 } } };
+    for (var d = 1; d <= numDays; d++) colStyles[d] = { halign: 'center', cellWidth: 7.1 };
+    colStyles[numDays + 1] = { halign: 'right', cellWidth: 11, fontStyle: 'bold' };
 
     doc.autoTable(Object.assign(baseTableOptions(28), {
+      margin: { top: 28, right: 8, bottom: 14, left: 8 },
       head: [head],
       body: body,
       styles: {
         font: 'helvetica',
-        fontSize: 6.3,
-        cellPadding: 1.3,
+        fontSize: 5.5,
+        cellPadding: { top: 1.0, right: 0.35, bottom: 1.0, left: 0.35 },
         textColor: [15, 23, 42],
         lineColor: [203, 213, 225],
         lineWidth: 0.15
@@ -552,7 +553,7 @@
         textColor: [255, 255, 255],
         fontStyle: 'bold',
         halign: 'center',
-        fontSize: 6.2
+        fontSize: 5.5
       },
       columnStyles: colStyles,
       didParseCell: function (data) {
@@ -727,18 +728,19 @@
         });
       });
 
-      var mpColStyles = { 0: { halign: 'left', cellWidth: 44, fontStyle: 'bold' } };
-      for (var md = 1; md <= numDays; md++) mpColStyles[md] = { halign: 'center', cellWidth: 7.0 };
+      var mpColStyles = { 0: { halign: 'left', minCellWidth: 42, fontStyle: 'bold', cellPadding: { top: 0.9, right: 1.0, bottom: 0.9, left: 1.0 } } };
+      for (var md = 1; md <= numDays; md++) mpColStyles[md] = { halign: 'center', cellWidth: 7.4 };
 
       doc.addPage();
       var mpTitleY = drawSectionHeading(doc, 29, 'Matriz Mensal por Pessoa (' + (mpGroupBy === 'category' ? 'Categoria > Sector' : 'Sector > Categoria') + ')');
       doc.autoTable(Object.assign(baseTableOptions(mpTitleY), {
+        margin: { top: 28, right: 8, bottom: 14, left: 8 },
         head: [mpHead],
         body: mpBody,
         styles: {
           font: 'helvetica',
-          fontSize: 6.0,
-          cellPadding: 1.0,
+          fontSize: 5.5,
+          cellPadding: { top: 0.9, right: 0.35, bottom: 0.9, left: 0.35 },
           textColor: [15, 23, 42],
           lineColor: [203, 213, 225],
           lineWidth: 0.15
@@ -748,7 +750,7 @@
           textColor: [255, 255, 255],
           fontStyle: 'bold',
           halign: 'center',
-          fontSize: 6.1
+          fontSize: 5.5
         },
         columnStyles: mpColStyles,
         didParseCell: function (data) {

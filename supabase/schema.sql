@@ -121,6 +121,19 @@ create table if not exists public.intern_evaluations (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.audit_logs (
+  id text primary key default gen_random_uuid()::text,
+  created_at timestamptz not null default now(),
+  actor_id text references public.members(id) on delete set null,
+  actor_name text not null default '',
+  actor_role text not null default '',
+  sector text not null default '',
+  action text not null,
+  entity_type text not null,
+  entity_id text,
+  summary text not null default ''
+);
+
 create index if not exists idx_absences_dates on public.absences (start_date, end_date);
 create index if not exists idx_absences_member on public.absences (member_id);
 create index if not exists idx_members_sector on public.members (sector);
@@ -132,6 +145,9 @@ create index if not exists idx_intern_rotations_absence on public.intern_rotatio
 create index if not exists idx_intern_evaluations_member on public.intern_evaluations (member_id);
 create index if not exists idx_intern_evaluations_date on public.intern_evaluations (evaluation_date);
 create index if not exists idx_intern_evaluations_rotation on public.intern_evaluations (rotation_id);
+create index if not exists idx_audit_logs_created_at on public.audit_logs (created_at desc);
+create index if not exists idx_audit_logs_sector on public.audit_logs (sector);
+create index if not exists idx_audit_logs_actor on public.audit_logs (actor_id);
 
 -- 2. Funções auxiliares SECURITY DEFINER em schema privado (não expostas em /rest/v1/rpc)
 create or replace function private.get_my_role()
@@ -320,8 +336,9 @@ revoke execute on function public.get_anonymous_aggregates() from public, anon;
 grant execute on function public.get_anonymous_aggregates() to authenticated;
 
 -- 3. Permissões da Data API e Row Level Security (RLS)
-revoke all on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations from anon;
+revoke all on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations, public.audit_logs from anon;
 grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations to authenticated;
+grant select, insert on public.audit_logs to authenticated;
 
 alter table public.members enable row level security;
 alter table public.absences enable row level security;
@@ -329,6 +346,7 @@ alter table public.coverage_rules enable row level security;
 alter table public.app_settings enable row level security;
 alter table public.intern_rotations enable row level security;
 alter table public.intern_evaluations enable row level security;
+alter table public.audit_logs enable row level security;
 
 -- Políticas MEMBERS
 -- Apenas Coordenadores têm acesso a todos os sectores e aos dados dos coordenadores.
@@ -690,12 +708,34 @@ create policy intern_evaluations_delete on public.intern_evaluations
     )
   );
 
+-- Políticas AUDIT_LOGS
+drop policy if exists audit_logs_select on public.audit_logs;
+drop policy if exists audit_logs_insert on public.audit_logs;
+
+create policy audit_logs_select on public.audit_logs
+  for select to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and actor_role <> 'coordenador'
+      and sector = (select private.get_my_sector())
+    )
+  );
+
+create policy audit_logs_insert on public.audit_logs
+  for insert to authenticated
+  with check (
+    actor_id is null
+    or actor_id = (select private.get_my_member_id())
+  );
+
 -- 4. Realtime (idempotente)
 do $$
 declare
   t text;
 begin
-  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings', 'intern_rotations', 'intern_evaluations'] loop
+  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings', 'intern_rotations', 'intern_evaluations', 'audit_logs'] loop
     if not exists (
       select 1
       from pg_publication_tables

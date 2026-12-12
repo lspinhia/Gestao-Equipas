@@ -39,7 +39,7 @@
         bullets: [
           'Modo Local: os dados ficam guardados no dispositivo atual (localStorage), ideal para testes ou utilização individual sem servidor. Permite exportar/importar backups JSON a qualquer momento.',
           'Modo Cloud (Supabase): sincronização multi-utilizador com autenticação por email e palavra-passe, atualização em tempo real e proteção por políticas RLS na base de dados.',
-          'Personalização Visual e Desktop: no topo direito pode alternar rapidamente entre Modo Claro e Modo Escuro; em Definições & Cloud escolhe entre 7 paletas e 6 fontes. Na app Desktop Windows, o tamanho/posição da janela é memorizado e surge um aviso discreto quando existir uma nova versão online.'
+          'Personalização Visual, Pesquisa Rápida e Desktop: no topo direito pode usar "Pesquisar" (Ctrl+K) para saltar rapidamente para qualquer pessoa, vista ou data, e alternar Modo Claro/Escuro. Em Definições & Cloud escolhe entre 7 paletas e 6 fontes. Na app Desktop Windows, a posição/tamanho da janela é memorizada e surgem avisos automáticos com links diretos quando existir nova versão online.'
         ],
         callout: 'Dica: Ao iniciar num computador novo em Modo Local sem membros registados, adicione primeiro o elemento Coordenador para manter acesso total às definições e equipa.'
       },
@@ -71,10 +71,11 @@
         bullets: [
           '1. Anual: inclui o Mapa Anual (12 Meses) e a Linha Temporal por Pessoa; clicar no nome do mês abre a vista Mensal desse mês e clicar no nome de uma pessoa abre a respetiva Lista.',
           '2. Mensal: grelha semanal (Seg-Dom) com indicação de fins-de-semana, feriados nacionais/municipais e contagem diária de presentes/ausentes.',
-          '3. Mensal (Resumo): inclui a Matriz Mensal por Pessoa com agrupamentos enroláveis/desenroláveis em dois níveis (Sector -> Categoria e Categoria -> Sector, com botão Recolher/Expandir todos) e a matriz numérica anónima por categoria e total (FTE) com alertas de cobertura mínima. O PDF exporta ambas as matrizes.',
+          '3. Mensal (Resumo): inclui a Matriz Mensal por Pessoa com agrupamentos enroláveis/desenroláveis em dois níveis (Sector -> Categoria e Categoria -> Sector, com botão Recolher/Expandir todos) e a matriz numérica anónima por categoria e total (FTE) com alertas de cobertura mínima. Tanto o PDF como o XLSX exportam ambas as matrizes.',
           '4. Semanal: grelha Pessoas x Dias com o mesmo agrupamento hierárquico enrolável em dois níveis (Sector -> Categoria e Categoria -> Sector, com Recolher/Expandir todos) e resumo diário de presentes por categoria no rodapé.',
           '5. Diário: lista comparativa de Presentes vs Ausentes (incluindo meios-dias Manhã/Tarde) e matriz resumo Sector x Categoria.',
-          '6. Lista: tabela pesquisável com seletor explícito de âmbito ("Todos os anos" vs ano selecionado) e exportação em CSV, XLSX e PDF formatado para leitura.'
+          '6. Lista: tabela pesquisável com seletor explícito de âmbito ("Todos os anos" vs ano selecionado) e exportação em CSV, XLSX, .ICS (Outlook/Google Calendar) e PDF.',
+          'Avisos Próximos: painel retrátil no topo de Calendários com pedidos pendentes, alertas de cobertura nos próximos 14 dias e avaliações agendadas nos próximos 30 dias.'
         ],
         callout: 'Exportações PDF: todas as vistas de calendário (Anual, Mensal, Mensal Resumo, Semanal, Diário e Lista) geram relatórios PDF desenhados de raiz para formato A4, com cabeçalho, filtros aplicados e paginação.'
       },
@@ -89,7 +90,7 @@
         ],
         bullets: [
           'Razões suportadas: ' + reasonList.join('; ') + '.',
-          'Simulação de Cobertura: antes de aprovar um pedido no separador Aprovações (ou ao criar no modal), a app simula automaticamente os dias afetados e alerta se algum sector/categoria ficar abaixo do mínimo definido.',
+          'Simulação de Cobertura e Registo de Auditoria: antes de aprovar um pedido no separador Aprovações (ou ao criar no modal), a app simula automaticamente os dias afetados e alerta se algum sector/categoria ficar abaixo do mínimo. Todas as criações, edições, eliminações e decisões ficam registadas no Registo de Auditoria (com exportação CSV e sincronização Cloud).',
           'Permanência Temporária: elementos com datas de início/fim de permanência apenas são contabilizados nos mapas de presenças e cobertura durante o seu período ativo.'
         ]
       },
@@ -103,8 +104,8 @@
         ],
         bullets: [
           'Lista de Internos: permite registar/editar internos (perfil por defeito Membro Clássico), definindo Data de Início do Internato, Orientador de Formação (Especialista), Especialidade, Serviço/Hospital de Origem e Notas de Formação.',
-          'Estágios & Rotações: estágios do tipo "Estágio Externo" criam e sincronizam automaticamente uma ausência nos Calendários para que o interno não conte como presente no sector durante a rotação; estágios "Interno" ficam apenas no registo formativo.',
-          'Avaliações e Agendamento: sub-secção para agendar e classificar avaliações. Para acompanhar agendamentos, apenas a Data da Avaliação e o Ano do Internato (nos IFE de Medicina Interna) são obrigatórios; Classificação (1,0-20,0), Designação, Estágio Associado, até 3 elementos do Júri e Observações podem ser preenchidos posteriormente.',
+          'Estágios & Rotações: estágios do tipo "Estágio Externo" criam e sincronizam automaticamente uma ausência nos Calendários para que o interno não conte como presente no sector durante a rotação; estágios "Interno" ficam apenas no registo formativo. Permite exportação para calendário .ICS.',
+          'Avaliações e Agendamento: sub-secção para agendar e classificar avaliações (também exportável em .ICS). Para acompanhar agendamentos, apenas a Data da Avaliação e o Ano do Internato (nos IFE de Medicina Interna) são obrigatórios; Classificação (1,0-20,0), Designação, Estágio Associado, até 3 elementos do Júri e Observações podem ser preenchidos posteriormente.',
           'Alertas de Conflito em Avaliações: ao selecionar uma data que já tenha outra(s) avaliação(ões) agendada(s), a aplicação emite um alerta de aviso; se algum elemento do júri coincidir com outra avaliação no mesmo dia, emite um alerta específico de perigo destacando o júri e os internos envolvidos.',
           'Mapa Temporal (Gantt): visão anual mês-a-mês com barra de permanência no sector e chips de estágios externos/internos (com cores alinhadas à legenda), botões de filtro rápido por Sector (Todos + sectores) e totais mensais de IFE e IFG.'
         ],
