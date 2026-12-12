@@ -5,7 +5,7 @@
 
   App.CONFIG = {
     APP_NAME: 'Gestão de Pessoas',
-    APP_VERSION: '1.1.1',
+    APP_VERSION: '1.2.0',
     AUTHOR: 'Luís Santos Pinheiro',
     COPYRIGHT_YEAR: 2026,
     COPYRIGHT_TEXT: '© 2026 Luís Santos Pinheiro - created with Antigravity',
@@ -17,6 +17,7 @@
     THEME_KEY: 'planificacao_recursos_theme_v1',
     PALETTE_KEY: 'gestao_pessoas_palette_v1',
     FONT_KEY: 'gestao_pessoas_font_v1',
+    CALENDAR_PREFS_KEY: 'gestao_pessoas_cal_prefs_v1',
     DEFAULT_SPECIALTY: 'Medicina Interna',
 
     COLOR_THEMES: [
@@ -278,6 +279,17 @@
     if (!title || title === 'Outro(a)') return name;
     if (name.indexOf(title + ' ') === 0) return name;
     return title + ' ' + name;
+  };
+
+  App.renderMemberLink = function (member) {
+    if (!member) return '';
+    var displayName = App.formatMemberName(member);
+    return (
+      '<button type="button" class="member-name-link" data-jump-member="' + App.escapeHtml(member.id) + '" ' +
+      'title="' + App.escapeHtml('Ver lista de ausências de ' + displayName) + '">' +
+      App.escapeHtml(displayName) +
+      '</button>'
+    );
   };
 
   App.escapeHtml = function (str) {

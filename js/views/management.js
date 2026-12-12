@@ -123,7 +123,7 @@
         '<div class="card">' +
         '  <div class="card-header" style="margin-bottom:8px;">' +
         '    <div>' +
-        '      <strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong>' +
+        App.renderMemberLink(m) +
         '      <span class="badge badge-sector" style="margin-left:6px;">' + App.escapeHtml(m.sector) + '</span>' +
         '      <span class="badge" style="background:' + rMeta.bg + ';color:' + rMeta.text + ';margin-left:6px;">' + App.escapeHtml(rMeta.label) + '</span>' +
         '    </div>' +
@@ -155,7 +155,7 @@
       var sMeta = App.CONFIG.STATUSES[a.status] || App.CONFIG.STATUSES.aprovada;
       return (
         '<tr>' +
-        '<td>' + App.escapeHtml(m ? App.formatMemberName(m) : '') + '</td>' +
+        '<td>' + (m ? App.renderMemberLink(m) : '') + '</td>' +
         '<td>' + App.escapeHtml(m ? m.sector : '') + '</td>' +
         '<td>' + D.formatDatePT(a.startDate) + ' a ' + D.formatDatePT(a.endDate) + '</td>' +
         '<td>' + App.escapeHtml(a.reason) + '</td>' +
@@ -261,7 +261,7 @@
       }
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
-        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong>' +
+        '<td>' + App.renderMemberLink(m) +
         '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
         '<td><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">' + App.escapeHtml(sMeta.label) + '</span></td>' +
         '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.label) + '</span></td>' +

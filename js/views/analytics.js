@@ -258,7 +258,7 @@
 
       return (
         '<tr>' +
-        '<td><strong>' + App.escapeHtml(App.formatMemberName(p.member)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(p.member.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(p.member.category).short) + '</small></td>' +
+        '<td>' + App.renderMemberLink(p.member) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(p.member.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(p.member.category).short) + '</small></td>' +
         '<td class="num"><strong>' + D.formatNumberPT(p.workingDays) + '</strong></td>' +
         '<td class="num">' + p.presenceRate + '%</td>' +
         reasonCols +

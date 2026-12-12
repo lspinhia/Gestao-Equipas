@@ -39,7 +39,7 @@
         bullets: [
           'Modo Local: os dados ficam guardados no dispositivo atual (localStorage), ideal para testes ou utilização individual sem servidor. Permite exportar/importar backups JSON a qualquer momento.',
           'Modo Cloud (Supabase): sincronização multi-utilizador com autenticação por email e palavra-passe, atualização em tempo real e proteção por políticas RLS na base de dados.',
-          'Personalização Visual: no topo direito pode alternar rapidamente entre Modo Claro e Modo Escuro; em Definições & Cloud pode escolher entre 7 paletas de cores e 6 estilos tipográficos.'
+          'Personalização Visual e Desktop: no topo direito pode alternar rapidamente entre Modo Claro e Modo Escuro; em Definições & Cloud escolhe entre 7 paletas e 6 fontes. Na app Desktop Windows, o tamanho/posição da janela é memorizado e surge um aviso discreto quando existir uma nova versão online.'
         ],
         callout: 'Dica: Ao iniciar num computador novo em Modo Local sem membros registados, adicione primeiro o elemento Coordenador para manter acesso total às definições e equipa.'
       },
@@ -66,15 +66,15 @@
         title: 'Calendários e Mapas de Presenças',
         summary: 'Seis vistas complementares com filtragem rápida, navegação mês/pessoa e remoção de filtros.',
         paragraphs: [
-          'O separador Calendários disponibiliza 6 vistas dedicadas e caixas de seleção rápida de Sector (' + sectorList + ' e Todos), além de filtros por Categoria, Pessoa, Razão e inclusão de pedidos pendentes. Todas as sub-secções incluem um botão rápido "Remover filtros" e chips individuais para limpar filtros ativos (como categorias ou pessoas), e clicar no nome de qualquer pessoa abre diretamente a Lista filtrada para essa pessoa.'
+          'O separador Calendários disponibiliza 6 vistas dedicadas e caixas de seleção rápida de Sector (' + sectorList + ' e Todos), além de filtros por Categoria, Pessoa, Razão e inclusão de pedidos pendentes. Todas as sub-secções incluem um botão rápido "Remover filtros" e chips individuais para limpar filtros ativos (como categorias ou pessoas), e clicar no nome de qualquer pessoa (nos Calendários, Análises, Equipa, Aprovações ou Internos) abre diretamente a Lista filtrada para essa pessoa. As preferências de vista, agrupamento e grupos enrolados são guardadas automaticamente no dispositivo.'
         ],
         bullets: [
           '1. Anual: inclui o Mapa Anual (12 Meses) e a Linha Temporal por Pessoa; clicar no nome do mês abre a vista Mensal desse mês e clicar no nome de uma pessoa abre a respetiva Lista.',
           '2. Mensal: grelha semanal (Seg-Dom) com indicação de fins-de-semana, feriados nacionais/municipais e contagem diária de presentes/ausentes.',
-          '3. Mensal (Resumo): inclui a Matriz Mensal por Pessoa com agrupamentos enroláveis/desenroláveis em dois níveis (Sector -> Categoria e Categoria -> Sector, com botão Recolher/Expandir todos) e a matriz numérica anónima por categoria e total (FTE) com alertas de cobertura mínima.',
-          '4. Semanal: grelha Pessoas x Dias agrupável por Sector ou Categoria, com resumo diário de presentes por categoria no rodapé.',
+          '3. Mensal (Resumo): inclui a Matriz Mensal por Pessoa com agrupamentos enroláveis/desenroláveis em dois níveis (Sector -> Categoria e Categoria -> Sector, com botão Recolher/Expandir todos) e a matriz numérica anónima por categoria e total (FTE) com alertas de cobertura mínima. O PDF exporta ambas as matrizes.',
+          '4. Semanal: grelha Pessoas x Dias com o mesmo agrupamento hierárquico enrolável em dois níveis (Sector -> Categoria e Categoria -> Sector, com Recolher/Expandir todos) e resumo diário de presentes por categoria no rodapé.',
           '5. Diário: lista comparativa de Presentes vs Ausentes (incluindo meios-dias Manhã/Tarde) e matriz resumo Sector x Categoria.',
-          '6. Lista: tabela pesquisável de todos os registos com exportação em CSV, XLSX e PDF formatado especificamente para impressão/leitura.'
+          '6. Lista: tabela pesquisável com seletor explícito de âmbito ("Todos os anos" vs ano selecionado) e exportação em CSV, XLSX e PDF formatado para leitura.'
         ],
         callout: 'Exportações PDF: todas as vistas de calendário (Anual, Mensal, Mensal Resumo, Semanal, Diário e Lista) geram relatórios PDF desenhados de raiz para formato A4, com cabeçalho, filtros aplicados e paginação.'
       },

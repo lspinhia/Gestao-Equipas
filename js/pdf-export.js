@@ -145,6 +145,18 @@
     return App.CONFIG.SECTORS;
   }
 
+  function getGroupHierarchy(groupBy) {
+    var isBySector = groupBy !== 'category';
+    var visibleSectors = getVisibleSectors();
+    var topDefs = isBySector
+      ? visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
+      : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; });
+    var subDefs = isBySector
+      ? App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; })
+      : visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; });
+    return { isBySector: isBySector, topDefs: topDefs, subDefs: subDefs };
+  }
+
   function formatFiltersSummary(options) {
     options = options || {};
     var filters = options.filters || {};
@@ -634,7 +646,152 @@
       }));
     }
 
-    stampHeaderAndFooter(doc, 'Resumo Mensal por Categoria - ' + monthLabel, 'Matriz Anónima de Presenças e Ausências (FTE)', formatFiltersSummary(options));
+    // Página seguinte: Matriz Mensal por Pessoa (com sub-agrupamento hierárquico)
+    var mpOpts = options || {};
+    var mpGroupBy = mpOpts.groupBy === 'category' ? 'category' : 'sector';
+    var mpMembers = App.Store.filterMembers(mpOpts.filters, { start: summaryData.days[0], end: summaryData.days[numDays - 1] });
+    if (mpMembers.length > 0) {
+      var absByMemberDay = {};
+      summaryData.days.forEach(function (iso) {
+        var dayAbs = App.Store.getAbsencesOnDay(iso, {
+          includePending: !!mpOpts.includePending,
+          reason: mpOpts.reason || 'ALL'
+        });
+        dayAbs.forEach(function (ab) {
+          var key = ab.memberId + '|' + iso;
+          if (!absByMemberDay[key]) absByMemberDay[key] = [];
+          absByMemberDay[key].push(ab);
+        });
+      });
+
+      var mpHead = ['Pessoa (Sector / Cat.)'].concat(summaryData.days.map(function (iso, idx) {
+        var snap = summaryData.snapshots[idx];
+        var wd = D.WEEKDAYS_MON_SHORT[D.weekdayMon0(iso)].slice(0, 1);
+        return String(idx + 1) + '\n' + (snap.holiday ? 'F' : wd);
+      }));
+
+      var mpBody = [];
+      var mpRowMeta = [];
+      var mpCellMeta = [];
+      var hierarchy = getGroupHierarchy(mpGroupBy);
+
+      hierarchy.topDefs.forEach(function (top) {
+        var topMembers = mpMembers.filter(function (m) {
+          return hierarchy.isBySector ? m.sector === top.id : m.category === top.id;
+        });
+        if (!topMembers.length) return;
+
+        mpBody.push([{ content: safePdfText(top.label + ' (' + topMembers.length + ')'), colSpan: numDays + 1 }]);
+        mpRowMeta.push({ type: 'group' });
+        mpCellMeta.push([]);
+
+        hierarchy.subDefs.forEach(function (sub) {
+          var subMembers = topMembers.filter(function (m) {
+            return hierarchy.isBySector ? m.category === sub.id : m.sector === sub.id;
+          });
+          if (!subMembers.length) return;
+
+          mpBody.push([{ content: safePdfText('  ' + sub.label + ' (' + subMembers.length + ')'), colSpan: numDays + 1 }]);
+          mpRowMeta.push({ type: 'subgroup' });
+          mpCellMeta.push([]);
+
+          subMembers.forEach(function (m) {
+            var rowLabel = safePdfText(App.formatMemberName(m) + '\n' + m.sector + ' - ' + App.getCategoryMeta(m.category).short);
+            var rowCells = [rowLabel];
+            var rowMetaCells = [null];
+
+            summaryData.days.forEach(function (iso) {
+              if (!App.Store.isMemberActiveOnDate(m, iso)) {
+                rowCells.push('-');
+                rowMetaCells.push({ outside: true });
+                return;
+              }
+              var mAbs = absByMemberDay[m.id + '|' + iso] || [];
+              if (mAbs.length > 0) {
+                var ab = mAbs[0];
+                var rMeta = App.getReasonMeta(ab.reason);
+                var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
+                var txt = ab.status === 'pendente' ? '(P)' : (pMeta.short || rMeta.label.slice(0, 1).toUpperCase());
+                rowCells.push(safePdfText(txt));
+                rowMetaCells.push({ bgRgb: hexToRgb(rMeta.bg), textRgb: hexToRgb(rMeta.text) });
+              } else {
+                rowCells.push('');
+                rowMetaCells.push(null);
+              }
+            });
+
+            mpBody.push(rowCells);
+            mpRowMeta.push({ type: 'member' });
+            mpCellMeta.push(rowMetaCells);
+          });
+        });
+      });
+
+      var mpColStyles = { 0: { halign: 'left', cellWidth: 44, fontStyle: 'bold' } };
+      for (var md = 1; md <= numDays; md++) mpColStyles[md] = { halign: 'center', cellWidth: 7.0 };
+
+      doc.addPage();
+      var mpTitleY = drawSectionHeading(doc, 29, 'Matriz Mensal por Pessoa (' + (mpGroupBy === 'category' ? 'Categoria > Sector' : 'Sector > Categoria') + ')');
+      doc.autoTable(Object.assign(baseTableOptions(mpTitleY), {
+        head: [mpHead],
+        body: mpBody,
+        styles: {
+          font: 'helvetica',
+          fontSize: 6.0,
+          cellPadding: 1.0,
+          textColor: [15, 23, 42],
+          lineColor: [203, 213, 225],
+          lineWidth: 0.15
+        },
+        headStyles: {
+          fillColor: SLATE_DARK,
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          halign: 'center',
+          fontSize: 6.1
+        },
+        columnStyles: mpColStyles,
+        didParseCell: function (data) {
+          if (data.section === 'head' && data.column.index >= 1 && data.column.index <= numDays) {
+            var snH = summaryData.snapshots[data.column.index - 1];
+            if (snH.holiday) data.cell.styles.fillColor = [180, 83, 9];
+            else if (snH.isWeekend) data.cell.styles.fillColor = [71, 85, 105];
+          }
+          if (data.section !== 'body') return;
+          var rm = mpRowMeta[data.row.index];
+          if (rm.type === 'group') {
+            data.cell.styles.fillColor = [226, 232, 240];
+            data.cell.styles.fontStyle = 'bold';
+            data.cell.styles.textColor = [30, 41, 59];
+            return;
+          }
+          if (rm.type === 'subgroup') {
+            data.cell.styles.fillColor = [241, 245, 249];
+            data.cell.styles.fontStyle = 'bold';
+            data.cell.styles.textColor = [51, 65, 85];
+            return;
+          }
+          if (data.column.index >= 1 && data.column.index <= numDays) {
+            var cm = (mpCellMeta[data.row.index] && mpCellMeta[data.row.index][data.column.index]) || null;
+            var snM = summaryData.snapshots[data.column.index - 1];
+            if (cm && cm.outside) {
+              data.cell.styles.fillColor = [241, 245, 249];
+              data.cell.styles.textColor = [148, 163, 184];
+            } else if (cm && cm.bgRgb) {
+              data.cell.styles.fillColor = cm.bgRgb;
+              data.cell.styles.textColor = cm.textRgb;
+              data.cell.styles.fontStyle = 'bold';
+            } else if (snM.holiday) {
+              data.cell.styles.fillColor = [254, 243, 199];
+            } else if (snM.isWeekend) {
+              data.cell.styles.fillColor = [248, 250, 252];
+            }
+          }
+        }
+      }));
+    }
+
+    stampHeaderAndFooter(doc, 'Resumo Mensal por Categoria - ' + monthLabel, 'Matriz Anónima de Presenças (FTE) e Matriz Mensal por Pessoa', formatFiltersSummary(options));
     doc.save('resumo_mensal_' + summaryData.year + '_' + D.pad2(summaryData.month + 1) + '.pdf');
   }
 
@@ -658,45 +815,52 @@
       return D.WEEKDAYS_MON_SHORT[idx] + ' ' + dayIso.slice(8, 10) + '/' + dayIso.slice(5, 7) + (sn.holiday ? '\n[Feriado]' : '');
     }));
 
-    var groups = groupBy === 'category'
-      ? App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; })
-      : getVisibleSectors().map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; });
+    var hierarchy = getGroupHierarchy(groupBy);
 
     var body = [];
     var rowMeta = [];
 
-    groups.forEach(function (grp) {
-      var gMembers = members.filter(function (m) {
-        return groupBy === 'category' ? m.category === grp.id : m.sector === grp.id;
+    hierarchy.topDefs.forEach(function (top) {
+      var topMembers = members.filter(function (m) {
+        return hierarchy.isBySector ? m.sector === top.id : m.category === top.id;
       });
-      if (!gMembers.length) return;
-      body.push([{ content: safePdfText(grp.label + ' (' + gMembers.length + ')'), colSpan: 8 }]);
+      if (!topMembers.length) return;
+      body.push([{ content: safePdfText(top.label + ' (' + topMembers.length + ')'), colSpan: 8 }]);
       rowMeta.push({ type: 'group' });
 
-      gMembers.forEach(function (m) {
-        var row = [safePdfText(App.formatMemberName(m) + '\n' + m.sector + ' - ' + App.getCategoryMeta(m.category).short)];
-        weekDays.forEach(function (dayIso, dIdx) {
-          var sn = snapshots[dIdx];
-          if (!App.Store.isMemberActiveOnDate(m, dayIso)) {
-            row.push('Fora');
-            return;
-          }
-          var mAbs = App.Store.getAbsencesOnDay(dayIso, {
-            includePending: options.includePending,
-            reason: options.reason
-          }).filter(function (a) { return a.memberId === m.id; });
-
-          if (mAbs.length > 0) {
-            row.push(safePdfText(mAbs.map(function (ab) {
-              var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
-              return ab.reason + (pMeta.short ? ' (' + pMeta.short + ')' : '') + (ab.status === 'pendente' ? ' (P)' : '');
-            }).join('\n')));
-          } else {
-            row.push(sn.isWorkingDay ? 'Presente' : '-');
-          }
+      hierarchy.subDefs.forEach(function (sub) {
+        var subMembers = topMembers.filter(function (m) {
+          return hierarchy.isBySector ? m.category === sub.id : m.sector === sub.id;
         });
-        body.push(row);
-        rowMeta.push({ type: 'member' });
+        if (!subMembers.length) return;
+        body.push([{ content: safePdfText('  ' + sub.label + ' (' + subMembers.length + ')'), colSpan: 8 }]);
+        rowMeta.push({ type: 'subgroup' });
+
+        subMembers.forEach(function (m) {
+          var row = [safePdfText(App.formatMemberName(m) + '\n' + m.sector + ' - ' + App.getCategoryMeta(m.category).short)];
+          weekDays.forEach(function (dayIso, dIdx) {
+            var sn = snapshots[dIdx];
+            if (!App.Store.isMemberActiveOnDate(m, dayIso)) {
+              row.push('Fora');
+              return;
+            }
+            var mAbs = App.Store.getAbsencesOnDay(dayIso, {
+              includePending: options.includePending,
+              reason: options.reason
+            }).filter(function (a) { return a.memberId === m.id; });
+
+            if (mAbs.length > 0) {
+              row.push(safePdfText(mAbs.map(function (ab) {
+                var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
+                return ab.reason + (pMeta.short ? ' (' + pMeta.short + ')' : '') + (ab.status === 'pendente' ? ' (P)' : '');
+              }).join('\n')));
+            } else {
+              row.push(sn.isWorkingDay ? 'Presente' : '-');
+            }
+          });
+          body.push(row);
+          rowMeta.push({ type: 'member' });
+        });
       });
     });
 
@@ -732,6 +896,12 @@
         if (rm.type === 'group') {
           data.cell.styles.fillColor = [226, 232, 240];
           data.cell.styles.fontStyle = 'bold';
+          return;
+        }
+        if (rm.type === 'subgroup') {
+          data.cell.styles.fillColor = [241, 245, 249];
+          data.cell.styles.fontStyle = 'bold';
+          data.cell.styles.textColor = [51, 65, 85];
           return;
         }
         if (rm.type === 'footer_tot') {

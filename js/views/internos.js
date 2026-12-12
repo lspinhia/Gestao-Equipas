@@ -292,11 +292,11 @@
 
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
-        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
+        '<td>' + App.renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
         '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.short) + '</span><br><small style="color:var(--text-light);">Início: ' + App.escapeHtml(startLabel) + '</small></td>' +
         '<td><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">' + App.escapeHtml(sMeta.label) + '</span><br><small style="color:var(--text-light);">' + App.escapeHtml(stayLabel) + '</small></td>' +
         '<td>' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + (m.originService ? '<br><small style="color:var(--text-light);">Origem: ' + App.escapeHtml(m.originService) + '</small>' : '') + '</td>' +
-        '<td>' + (tutor ? App.escapeHtml(App.formatMemberName(tutor)) : '<span style="color:var(--text-light);">—</span>') + '</td>' +
+        '<td>' + (tutor ? App.renderMemberLink(tutor) : '<span style="color:var(--text-light);">—</span>') + '</td>' +
         '<td>' + rotSummaryHtml + evalSummaryHtml + '</td>' +
         '<td class="num">' + D.formatNumberPT(vac.usedDays) + ' / ' + vac.quota + 'd<br><small style="color:var(--primary);">Disp.: ' + D.formatNumberPT(vac.remainingDays) + 'd</small></td>' +
         '<td style="white-space:nowrap;">' +
@@ -383,7 +383,7 @@
 
       return (
         '<tr>' +
-        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(App.getCategoryMeta(m.category).short) + (m.internStartDate ? ' · Início ' + D.formatDatePT(m.internStartDate) : '') + '</small></td>' +
+        '<td>' + App.renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(App.getCategoryMeta(m.category).short) + (m.internStartDate ? ' · Início ' + D.formatDatePT(m.internStartDate) : '') + '</small></td>' +
         '<td>' + App.escapeHtml(m.sector) + '</td>' +
         '<td><strong>' + App.escapeHtml(r.title) + '</strong>' + (r.notes ? '<br><small style="color:var(--text-light);">' + App.escapeHtml(r.notes) + '</small>' : '') + '</td>' +
         '<td>' + App.escapeHtml(r.location || '—') + '</td>' +
@@ -472,7 +472,7 @@
 
       return (
         '<tr>' +
-        '<td><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(App.getCategoryMeta(m.category).short) + ' · ' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + ' · ' + App.escapeHtml(m.sector) + '</small></td>' +
+        '<td>' + App.renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(App.getCategoryMeta(m.category).short) + ' · ' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + ' · ' + App.escapeHtml(m.sector) + '</small></td>' +
         '<td><span class="badge" style="background:' + evMeta.bg + ';color:' + evMeta.text + ';">' + App.escapeHtml(evMeta.label) + '</span>' +
         (desc ? '<br><small style="color:var(--text-muted);">' + App.escapeHtml(desc) + '</small>' : '') + '</td>' +
         '<td>' + (ev.residencyYear ? '<span class="badge badge-sector">' + App.escapeHtml(ev.residencyYear) + '</span>' : '<span style="color:var(--text-light);">—</span>') + '</td>' +
@@ -620,7 +620,7 @@
 
       return (
         '<tr>' +
-        '<td class="col-person"><strong>' + App.escapeHtml(App.formatMemberName(m)) + '</strong><br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(cMeta.short) + (m.internStartDate ? ' · Início ' + D.formatDatePT(m.internStartDate) : '') + '</small></td>' +
+        '<td class="col-person">' + App.renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(cMeta.short) + (m.internStartDate ? ' · Início ' + D.formatDatePT(m.internStartDate) : '') + '</small></td>' +
         cells.join('') +
         '</tr>'
       );

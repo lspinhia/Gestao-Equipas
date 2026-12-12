@@ -7,13 +7,13 @@ Aplicação web e desktop autónoma (HTML5 + CSS3 + JavaScript vanilla, sem buil
 - **Sectores:** `1-D`, `2-A`, `2-C`, `UCIMI`, `Coordenação`
 - **Categorias:** `Especialista`, `Interno Formação Específica`, `Interno Formação Geral`, `Outro`
 - **Razões de Ausência:** `Férias`, `Folgas`, `Baixa/Atestado`, `Descanso compensatório`, `Estágio`, `Licença`, `Outro`
-- **6 Vistas de Calendário (com botão de remoção de filtros e clique em pessoa para abrir a Lista):**
+- **6 Vistas de Calendário (com botão de remoção de filtros, persistência de preferências e clique em pessoa em qualquer separador para abrir a Lista):**
   1. **Anual:** Mapa de calor 12 meses + Linha temporal (Gantt por pessoa), com clique no mês para abrir a vista Mensal
   2. **Mensal:** Grelha Seg–Dom com feriados de Portugal e indicadores de cobertura
-  3. **Mensal (Resumo):** Matriz interativa Pessoa × Dias com sub-agrupamentos enroláveis (Sector → Categoria e Categoria → Sector) + matriz numérica anónima (FTE)
-  4. **Semanal:** Matriz Pessoas × Dias (agrupável por Sector ou Categoria) com resumo diário de presentes por categoria
+  3. **Mensal (Resumo):** Matriz interativa Pessoa × Dias com sub-agrupamentos enroláveis (Sector → Categoria e Categoria → Sector) + matriz numérica anónima (FTE), ambas incluídas no PDF
+  4. **Semanal:** Matriz Pessoas × Dias com sub-agrupamentos hierárquicos enroláveis (Sector → Categoria e Categoria → Sector) e resumo diário de presentes por categoria
   5. **Diário:** Presentes vs Ausentes agrupados por Categoria (incluindo meios-dias Manhã/Tarde) e matriz Sector × Categoria
-  6. **Lista:** Tabela pesquisável, ordenável, filtrável por pessoa e com exportação CSV/XLSX e PDF desenhado para leitura
+  6. **Lista:** Tabela pesquisável, ordenável, com seletor explícito de âmbito anual (`Todos os anos` vs ano selecionado) e exportação CSV/XLSX/PDF
 - **Gestão de Internos (IFE e IFG):** Lista com ordenação por coluna, Estágios Externos/Internos (externos sincronizados nos Calendários), Avaliações (agendamento apenas com Data e Ano de Internato obrigatórios + alertas de conflito de data/júri + filtro de estado) e Mapa Temporal (Gantt) com filtro e grupos colapsáveis por Sector
 - **Análises:** Por Período, Por Sector, Por Categoria e Por Pessoa (com Plafond Anual de Férias)
 - **Aparência e Documentação:** Modo Claro/Escuro, paletas de cores, fontes configuráveis e Manual de Utilização interativo no separador **Acerca** (com download em PDF)
@@ -21,6 +21,13 @@ Aplicação web e desktop autónoma (HTML5 + CSS3 + JavaScript vanilla, sem buil
 - **Alertas de Cobertura Mínima** configuráveis por Sector e Categoria
 - **Acessos Diferenciados (5 Perfis):** `Coordenador`, `Gestor de Sector`, `Membro Plus`, `Membro Clássico`, `Consulta`
 - **Importação/Exportação Equipa:** Modelo XLSX de 15 colunas (com colunas opcionais de Internos, `UCIMI` e resolução automática de orientadores) + PDF/XLSX/CSV
+- **App Desktop Windows & Releases Automáticas:** guarda posição/tamanho da janela, verifica atualizações online, arquiva automaticamente executáveis anteriores em `desktop/dist/Versoes_anteriores/` e compila Releases via GitHub Actions ao publicar tags `v*`
+
+## Desenvolvimento, Testes e Empacotamento
+
+- **Testes automáticos:** `node scripts/test.js` (ou `npm --prefix desktop test`)
+- **Regenerar Manual PDF:** `node scripts/generate-manual-pdf.js` (ou `npm --prefix desktop run manual:pdf`)
+- **Gerar executáveis Windows:** `npm --prefix desktop run build:win` (arquiva versões anteriores automaticamente antes de compilar)
 
 ---
 

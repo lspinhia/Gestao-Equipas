@@ -8,12 +8,16 @@
 
   var activeDragMouseUp = null;
 
+  var VALID_SUBVIEWS = ['anual', 'mensal', 'mensal_resumo', 'semanal', 'diario', 'lista'];
+
   var ui = {
     subView: 'mensal', // 'anual' | 'mensal' | 'mensal_resumo' | 'semanal' | 'diario' | 'lista'
     annualMode: 'heatmap', // 'heatmap' | 'gantt'
     weeklyGroupBy: 'sector', // 'sector' | 'category'
     monthlyGroupBy: 'sector', // 'sector' | 'category'
     monthlyCollapsed: {},
+    weeklyCollapsed: {},
+    listYearScope: 'all', // 'all' | 'year'
     anchorDate: D.todayISO(),
     filters: {
       sectors: ALL_SECTOR_IDS.slice(),
@@ -26,6 +30,55 @@
     listSortBy: 'startDate',
     listSortDir: 'asc'
   };
+
+  function isPlainObject(val) {
+    return !!val && typeof val === 'object' && !Array.isArray(val);
+  }
+
+  function sanitizeCollapsedMap(raw) {
+    var out = {};
+    if (!isPlainObject(raw)) return out;
+    Object.keys(raw).forEach(function (k) {
+      if (raw[k] === true) out[k] = true;
+    });
+    return out;
+  }
+
+  function loadCalendarPrefs() {
+    var key = App.CONFIG && App.CONFIG.CALENDAR_PREFS_KEY;
+    if (!key || !global.localStorage) return;
+    try {
+      var raw = global.localStorage.getItem(key);
+      if (!raw) return;
+      var parsed = JSON.parse(raw);
+      if (!isPlainObject(parsed)) return;
+      if (VALID_SUBVIEWS.indexOf(parsed.subView) >= 0) ui.subView = parsed.subView;
+      if (parsed.annualMode === 'heatmap' || parsed.annualMode === 'gantt') ui.annualMode = parsed.annualMode;
+      if (parsed.monthlyGroupBy === 'sector' || parsed.monthlyGroupBy === 'category') ui.monthlyGroupBy = parsed.monthlyGroupBy;
+      if (parsed.weeklyGroupBy === 'sector' || parsed.weeklyGroupBy === 'category') ui.weeklyGroupBy = parsed.weeklyGroupBy;
+      if (parsed.listYearScope === 'all' || parsed.listYearScope === 'year') ui.listYearScope = parsed.listYearScope;
+      if (isPlainObject(parsed.monthlyCollapsed)) ui.monthlyCollapsed = sanitizeCollapsedMap(parsed.monthlyCollapsed);
+      if (isPlainObject(parsed.weeklyCollapsed)) ui.weeklyCollapsed = sanitizeCollapsedMap(parsed.weeklyCollapsed);
+    } catch (e) {}
+  }
+
+  function saveCalendarPrefs() {
+    var key = App.CONFIG && App.CONFIG.CALENDAR_PREFS_KEY;
+    if (!key || !global.localStorage) return;
+    try {
+      global.localStorage.setItem(key, JSON.stringify({
+        subView: ui.subView,
+        annualMode: ui.annualMode,
+        monthlyGroupBy: ui.monthlyGroupBy,
+        weeklyGroupBy: ui.weeklyGroupBy,
+        listYearScope: ui.listYearScope,
+        monthlyCollapsed: ui.monthlyCollapsed,
+        weeklyCollapsed: ui.weeklyCollapsed
+      }));
+    } catch (e) {}
+  }
+
+  loadCalendarPrefs();
 
   function getVisibleSectorIds() {
     if (App.Store && App.Store.Permissions && App.Store.Permissions.getVisibleSectors) {
@@ -83,6 +136,9 @@
     if (!ui.filters.includePending) {
       chips.push({ key: 'pending', label: 'Sem pendentes' });
     }
+    if (ui.subView === 'lista' && ui.listYearScope === 'year') {
+      chips.push({ key: 'year', label: 'Ano: ' + D.parseISO(ui.anchorDate).getFullYear() });
+    }
     if (ui.subView === 'lista' && ui.listSearch && ui.listSearch.trim()) {
       chips.push({ key: 'search', label: 'Pesquisa: "' + ui.listSearch.trim() + '"' });
     }
@@ -98,6 +154,8 @@
       includePending: true
     };
     ui.listSearch = '';
+    ui.listYearScope = 'all';
+    saveCalendarPrefs();
   }
 
   function clearSingleFilter(key) {
@@ -106,6 +164,7 @@
     else if (key === 'member') ui.filters.memberId = 'ALL';
     else if (key === 'reason') ui.filters.reason = 'ALL';
     else if (key === 'pending') ui.filters.includePending = true;
+    else if (key === 'year') { ui.listYearScope = 'all'; saveCalendarPrefs(); }
     else if (key === 'search') ui.listSearch = '';
   }
 
@@ -157,6 +216,102 @@
     ui.filters.memberId = memberId;
     ui.listSearch = '';
     ui.subView = 'lista';
+    saveCalendarPrefs();
+  }
+
+  function buildCollapsibleGroupRows(opts) {
+    var isBySector = opts.groupBy !== 'category';
+    var visibleSectors = App.Store.Permissions.getVisibleSectors();
+    var topDefs = isBySector
+      ? visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label, meta: s, kind: 'sector' }; })
+      : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label, meta: c, kind: 'category' }; });
+    var subDefs = isBySector
+      ? App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label, meta: c, kind: 'category' }; })
+      : visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label, meta: s, kind: 'sector' }; });
+
+    function renderBadge(def) {
+      return def.kind === 'sector'
+        ? '<span class="badge" style="background:' + def.meta.bg + ';color:' + def.meta.color + ';">' + App.escapeHtml(def.label) + '</span>'
+        : '<span class="dot" style="background:' + def.meta.color + ';margin-right:6px;"></span><span>' + App.escapeHtml(def.label) + '</span>';
+    }
+
+    var rows = [];
+    var topKeys = [];
+    var subKeys = [];
+
+    topDefs.forEach(function (top) {
+      var topMembers = opts.members.filter(function (m) {
+        return isBySector ? m.sector === top.id : m.category === top.id;
+      });
+      if (topMembers.length === 0) return;
+
+      var topKey = opts.groupBy + ':top:' + top.id;
+      topKeys.push(topKey);
+      var isTopCollapsed = !!opts.collapsedMap[topKey];
+
+      rows.push(
+        '<tr class="mp-group-row" ' + opts.toggleAttr + '="' + App.escapeHtml(topKey) + '" role="button" tabindex="0" aria-expanded="' + (!isTopCollapsed ? 'true' : 'false') + '">' +
+        '<td class="col-member mp-group-cell">' +
+        '  <span class="mp-group-chevron">' + (isTopCollapsed ? '▸' : '▾') + '</span> ' +
+        renderBadge(top) +
+        '  <span class="mp-group-count">(' + topMembers.length + ')</span>' +
+        '</td>' +
+        '<td colspan="' + opts.colSpanFill + '" class="mp-group-fill"></td>' +
+        '</tr>'
+      );
+
+      subDefs.forEach(function (sub) {
+        var subMembers = topMembers.filter(function (m) {
+          return isBySector ? m.category === sub.id : m.sector === sub.id;
+        });
+        if (subMembers.length === 0) return;
+
+        var subKey = opts.groupBy + ':sub:' + top.id + '|' + sub.id;
+        subKeys.push(subKey);
+        if (isTopCollapsed) return;
+
+        var isSubCollapsed = !!opts.collapsedMap[subKey];
+        rows.push(
+          '<tr class="mp-subgroup-row" ' + opts.toggleAttr + '="' + App.escapeHtml(subKey) + '" role="button" tabindex="0" aria-expanded="' + (!isSubCollapsed ? 'true' : 'false') + '">' +
+          '<td class="col-member mp-subgroup-cell">' +
+          '  <span class="mp-group-chevron">' + (isSubCollapsed ? '▸' : '▾') + '</span> ' +
+          renderBadge(sub) +
+          '  <span class="mp-group-count">(' + subMembers.length + ')</span>' +
+          '</td>' +
+          '<td colspan="' + opts.colSpanFill + '" class="mp-subgroup-fill"></td>' +
+          '</tr>'
+        );
+
+        if (isSubCollapsed) return;
+        subMembers.forEach(function (m) {
+          rows.push(opts.renderMemberRow(m));
+        });
+      });
+    });
+
+    var allCollapsed = topKeys.length > 0 && (
+      topKeys.every(function (k) { return !!opts.collapsedMap[k]; }) ||
+      (subKeys.length > 0 && subKeys.every(function (k) { return !!opts.collapsedMap[k]; }))
+    );
+
+    return {
+      rowsHtml: rows.join(''),
+      topKeys: topKeys,
+      subKeys: subKeys,
+      allCollapsed: allCollapsed
+    };
+  }
+
+  function renderToggleAllGroupsButton(btnId, groupRes) {
+    if (!groupRes || groupRes.topKeys.length === 0) return '';
+    return (
+      '<button type="button" class="btn btn-ghost btn-sm" id="' + btnId + '" ' +
+      'data-all-collapsed="' + (groupRes.allCollapsed ? '1' : '0') + '" ' +
+      'data-top-keys="' + App.escapeHtml(JSON.stringify(groupRes.topKeys)) + '" ' +
+      'data-sub-keys="' + App.escapeHtml(JSON.stringify(groupRes.subKeys)) + '">' +
+      (groupRes.allCollapsed ? 'Expandir todos' : 'Recolher todos') +
+      '</button>'
+    );
   }
 
   function renderBadgesForAbsence(absence, member) {
@@ -187,7 +342,9 @@
       return 'Semana: ' + D.formatDatePT(ws) + ' a ' + D.formatDatePT(we);
     }
     if (ui.subView === 'diario') return D.formatDateLongPT(ui.anchorDate);
-    return 'Todas as Ausências (' + d.getFullYear() + ')';
+    return ui.listYearScope === 'year'
+      ? ('Ausências de ' + d.getFullYear())
+      : 'Todas as Ausências (Todos os anos)';
   }
 
   function renderToolbar() {
@@ -536,130 +693,63 @@
       });
     });
 
-    var isBySector = ui.monthlyGroupBy === 'sector';
-    var visibleSectors = App.Store.Permissions.getVisibleSectors();
-    var topDefs = isBySector
-      ? visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label, meta: s, kind: 'sector' }; })
-      : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label, meta: c, kind: 'category' }; });
-    var subDefs = isBySector
-      ? App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label, meta: c, kind: 'category' }; })
-      : visibleSectors.map(function (s) { return { id: s.id, label: 'Sector ' + s.label, meta: s, kind: 'sector' }; });
+    var mpRes = buildCollapsibleGroupRows({
+      members: members,
+      groupBy: ui.monthlyGroupBy,
+      collapsedMap: ui.monthlyCollapsed,
+      toggleAttr: 'data-mp-toggle',
+      colSpanFill: numDays,
+      renderMemberRow: function (m) {
+        var memberDisplay = App.formatMemberName(m);
+        var canCreate = App.Store.Permissions.canCreateForMember(m.id);
+        var dayCells = data.days.map(function (iso, idx) {
+          var snap = data.snapshots[idx];
+          if (!App.Store.isMemberActiveOnDate(m, iso)) {
+            return '<td class="mp-cell outside-stay" data-tooltip="Fora do período de permanência">—</td>';
+          }
 
-    var mpRows = [];
-    var topKeys = [];
-    var subKeys = [];
+          var tdCls = ['mp-cell'];
+          if (iso === today) tdCls.push('today');
+          if (snap.holiday) tdCls.push('holiday');
+          else if (snap.isWeekend) tdCls.push('weekend');
 
-    topDefs.forEach(function (top) {
-      var topMembers = members.filter(function (m) {
-        return isBySector ? m.sector === top.id : m.category === top.id;
-      });
-      if (topMembers.length === 0) return;
+          var mAbs = absByMemberDay[m.id + '|' + iso] || [];
+          if (mAbs.length > 0) {
+            var ab = mAbs[0];
+            var rMeta = App.getReasonMeta(ab.reason);
+            var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
+            var sMeta = App.CONFIG.STATUSES[ab.status] || App.CONFIG.STATUSES.pendente;
+            var badgeTxt = ab.status === 'pendente' ? '⏳' : (pMeta.short || rMeta.label.slice(0, 1).toUpperCase());
+            var tipTxt = memberDisplay + ' · ' + D.formatDatePT(iso) + ' · ' + rMeta.label + ' (' + pMeta.label + ') · ' + sMeta.label + (mAbs.length > 1 ? ' (+' + (mAbs.length - 1) + ')' : '');
+            return (
+              '<td class="' + tdCls.join(' ') + '">' +
+              '<span class="mp-absence-pill' + (ab.status === 'pendente' ? ' pending' : '') + '" ' +
+              'data-absence-id="' + App.escapeHtml(ab.id) + '" ' +
+              'data-tooltip="' + App.escapeHtml(tipTxt) + '" ' +
+              'style="background:' + rMeta.bg + ';color:' + rMeta.text + ';border-color:' + rMeta.color + ';">' +
+              App.escapeHtml(badgeTxt) +
+              '</span></td>'
+            );
+          }
 
-      var topKey = ui.monthlyGroupBy + ':top:' + top.id;
-      topKeys.push(topKey);
-      var isTopCollapsed = !!ui.monthlyCollapsed[topKey];
+          var selectAttrs = '';
+          if (canCreate) {
+            tdCls.push('mp-selectable');
+            selectAttrs = ' data-mp-member="' + App.escapeHtml(m.id) + '" data-mp-date="' + iso + '" data-tooltip="' + App.escapeHtml(memberDisplay + ' · ' + D.formatDatePT(iso) + ' — Clique ou arraste para registar ausência') + '"';
+          }
+          return '<td class="' + tdCls.join(' ') + '"' + selectAttrs + '></td>';
+        }).join('');
 
-      var topBadge = top.kind === 'sector'
-        ? '<span class="badge" style="background:' + top.meta.bg + ';color:' + top.meta.color + ';">' + App.escapeHtml(top.label) + '</span>'
-        : '<span class="dot" style="background:' + top.meta.color + ';margin-right:6px;"></span><span>' + App.escapeHtml(top.label) + '</span>';
-
-      mpRows.push(
-        '<tr class="mp-group-row" data-mp-toggle="' + App.escapeHtml(topKey) + '" role="button" tabindex="0" aria-expanded="' + (!isTopCollapsed ? 'true' : 'false') + '">' +
-        '<td class="col-member mp-group-cell">' +
-        '  <span class="mp-group-chevron">' + (isTopCollapsed ? '▸' : '▾') + '</span> ' +
-        topBadge +
-        '  <span class="mp-group-count">(' + topMembers.length + ')</span>' +
-        '</td>' +
-        '<td colspan="' + numDays + '" class="mp-group-fill"></td>' +
-        '</tr>'
-      );
-
-      subDefs.forEach(function (sub) {
-        var subMembers = topMembers.filter(function (m) {
-          return isBySector ? m.category === sub.id : m.sector === sub.id;
-        });
-        if (subMembers.length === 0) return;
-
-        var subKey = ui.monthlyGroupBy + ':sub:' + top.id + '|' + sub.id;
-        subKeys.push(subKey);
-        if (isTopCollapsed) return;
-
-        var isSubCollapsed = !!ui.monthlyCollapsed[subKey];
-        var subBadge = sub.kind === 'sector'
-          ? '<span class="badge" style="background:' + sub.meta.bg + ';color:' + sub.meta.color + ';">' + App.escapeHtml(sub.label) + '</span>'
-          : '<span class="dot" style="background:' + sub.meta.color + ';margin-right:6px;"></span><span>' + App.escapeHtml(sub.label) + '</span>';
-
-        mpRows.push(
-          '<tr class="mp-subgroup-row" data-mp-toggle="' + App.escapeHtml(subKey) + '" role="button" tabindex="0" aria-expanded="' + (!isSubCollapsed ? 'true' : 'false') + '">' +
-          '<td class="col-member mp-subgroup-cell">' +
-          '  <span class="mp-group-chevron">' + (isSubCollapsed ? '▸' : '▾') + '</span> ' +
-          subBadge +
-          '  <span class="mp-group-count">(' + subMembers.length + ')</span>' +
-          '</td>' +
-          '<td colspan="' + numDays + '" class="mp-subgroup-fill"></td>' +
+        return (
+          '<tr>' +
+          '<td class="col-member">' + renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + '</small></td>' +
+          dayCells +
           '</tr>'
         );
-
-        if (isSubCollapsed) return;
-
-        subMembers.forEach(function (m) {
-          var memberDisplay = App.formatMemberName(m);
-          var canCreate = App.Store.Permissions.canCreateForMember(m.id);
-          var dayCells = data.days.map(function (iso, idx) {
-            var snap = data.snapshots[idx];
-            if (!App.Store.isMemberActiveOnDate(m, iso)) {
-              return '<td class="mp-cell outside-stay" data-tooltip="Fora do período de permanência">—</td>';
-            }
-
-            var tdCls = ['mp-cell'];
-            if (iso === today) tdCls.push('today');
-            if (snap.holiday) tdCls.push('holiday');
-            else if (snap.isWeekend) tdCls.push('weekend');
-
-            var mAbs = absByMemberDay[m.id + '|' + iso] || [];
-            if (mAbs.length > 0) {
-              var ab = mAbs[0];
-              var rMeta = App.getReasonMeta(ab.reason);
-              var pMeta = App.CONFIG.PERIODS[ab.period] || App.CONFIG.PERIODS.full;
-              var sMeta = App.CONFIG.STATUSES[ab.status] || App.CONFIG.STATUSES.pendente;
-              var badgeTxt = ab.status === 'pendente' ? '⏳' : (pMeta.short || rMeta.label.slice(0, 1).toUpperCase());
-              var tipTxt = memberDisplay + ' · ' + D.formatDatePT(iso) + ' · ' + rMeta.label + ' (' + pMeta.label + ') · ' + sMeta.label + (mAbs.length > 1 ? ' (+' + (mAbs.length - 1) + ')' : '');
-              return (
-                '<td class="' + tdCls.join(' ') + '">' +
-                '<span class="mp-absence-pill' + (ab.status === 'pendente' ? ' pending' : '') + '" ' +
-                'data-absence-id="' + App.escapeHtml(ab.id) + '" ' +
-                'data-tooltip="' + App.escapeHtml(tipTxt) + '" ' +
-                'style="background:' + rMeta.bg + ';color:' + rMeta.text + ';border-color:' + rMeta.color + ';">' +
-                App.escapeHtml(badgeTxt) +
-                '</span></td>'
-              );
-            }
-
-            var selectAttrs = '';
-            if (canCreate) {
-              tdCls.push('mp-selectable');
-              selectAttrs = ' data-mp-member="' + App.escapeHtml(m.id) + '" data-mp-date="' + iso + '" data-tooltip="' + App.escapeHtml(memberDisplay + ' · ' + D.formatDatePT(iso) + ' — Clique ou arraste para registar ausência') + '"';
-            }
-            return '<td class="' + tdCls.join(' ') + '"' + selectAttrs + '></td>';
-          }).join('');
-
-          mpRows.push(
-            '<tr>' +
-            '<td class="col-member">' + renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(App.getCategoryMeta(m.category).short) + '</small></td>' +
-            dayCells +
-            '</tr>'
-          );
-        });
-      });
+      }
     });
 
-    var allMpCollapsed = topKeys.length > 0 && (
-      topKeys.every(function (k) { return !!ui.monthlyCollapsed[k]; }) ||
-      (subKeys.length > 0 && subKeys.every(function (k) { return !!ui.monthlyCollapsed[k]; }))
-    );
-    var toggleAllMpBtn = topKeys.length > 0
-      ? '<button type="button" class="btn btn-ghost btn-sm" id="mp-toggle-all" data-all-collapsed="' + (allMpCollapsed ? '1' : '0') + '" data-top-keys="' + App.escapeHtml(JSON.stringify(topKeys)) + '" data-sub-keys="' + App.escapeHtml(JSON.stringify(subKeys)) + '">' + (allMpCollapsed ? 'Expandir todos' : 'Recolher todos') + '</button>'
-      : '';
+    var toggleAllMpBtn = renderToggleAllGroupsButton('mp-toggle-all', mpRes);
 
     var personMatrixSection = (
       '<div class="card">' +
@@ -680,7 +770,7 @@
       renderActiveFiltersChipsOnly() +
       '  <div class="summary-matrix-wrap"><table class="month-person-table">' +
       '    <thead><tr><th class="col-member">Pessoa</th>' + headCols + '</tr></thead>' +
-      '    <tbody>' + (mpRows.join('') || '<tr><td colspan="' + (numDays + 1) + '" class="empty-state">Sem membros para mostrar. Adicione elementos na aba Equipa ou ajuste os filtros.</td></tr>') + '</tbody>' +
+      '    <tbody>' + (mpRes.rowsHtml || '<tr><td colspan="' + (numDays + 1) + '" class="empty-state">Sem membros para mostrar. Adicione elementos na aba Equipa ou ajuste os filtros.</td></tr>') + '</tbody>' +
       '  </table></div>' +
       '</div>'
     );
@@ -796,20 +886,6 @@
     var members = App.Store.filterMembers(getActiveFilterObj(), { start: weekStart, end: weekEnd });
     var today = D.todayISO();
 
-    var groupToggle = (
-      '<div class="card-header" style="margin-bottom:0;">' +
-      '  <div class="segmented">' +
-      '    <button type="button" class="segmented-btn' + (ui.weeklyGroupBy === 'sector' ? ' active' : '') + '" data-week-group="sector">Agrupar por Sector</button>' +
-      '    <button type="button" class="segmented-btn' + (ui.weeklyGroupBy === 'category' ? ' active' : '') + '" data-week-group="category">Agrupar por Categoria</button>' +
-      '  </div>' +
-      '  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
-      '    <span style="font-size:12px;color:var(--text-light);">Clique numa célula para registar ou consultar ausência</span>' +
-      renderClearFiltersButton() +
-      '  </div>' +
-      '</div>' +
-      renderActiveFiltersChipsOnly()
-    );
-
     var snapshots = {};
     weekDays.forEach(function (dayIso) {
       snapshots[dayIso] = App.Store.getDaySnapshot(dayIso, {
@@ -826,20 +902,13 @@
       return '<th' + cls + '><button type="button" class="btn btn-ghost btn-xs" data-open-day="' + dayIso + '">' + D.WEEKDAYS_MON_SHORT[idx] + ' ' + dayIso.slice(8, 10) + '/' + dayIso.slice(5, 7) + '</button>' + hol + '</th>';
     }).join('');
 
-    var groups = ui.weeklyGroupBy === 'sector'
-      ? App.Store.Permissions.getVisibleSectors().map(function (s) { return { id: s.id, label: 'Sector ' + s.label }; })
-      : App.CONFIG.CATEGORIES.map(function (c) { return { id: c.id, label: c.label }; });
-
-    var bodyRows = [];
-    groups.forEach(function (grp) {
-      var grpMembers = members.filter(function (m) {
-        return ui.weeklyGroupBy === 'sector' ? m.sector === grp.id : m.category === grp.id;
-      });
-      if (grpMembers.length === 0) return;
-
-      bodyRows.push('<tr class="week-group-row"><td colspan="8">' + App.escapeHtml(grp.label) + ' (' + grpMembers.length + ')</td></tr>');
-
-      grpMembers.forEach(function (m) {
+    var wkRes = buildCollapsibleGroupRows({
+      members: members,
+      groupBy: ui.weeklyGroupBy,
+      collapsedMap: ui.weeklyCollapsed,
+      toggleAttr: 'data-wk-toggle',
+      colSpanFill: 7,
+      renderMemberRow: function (m) {
         var dayCells = weekDays.map(function (dayIso) {
           var snap = snapshots[dayIso];
           if (!App.Store.isMemberActiveOnDate(m, dayIso)) {
@@ -875,14 +944,33 @@
           return '<td class="' + tdCls.join(' ') + '"' + (canClick ? ' data-quick-add="' + dayIso + '" data-quick-member="' + App.escapeHtml(m.id) + '"' : '') + '>' + presentMark + '</td>';
         }).join('');
 
-        bodyRows.push(
+        return (
           '<tr>' +
           '<td class="col-member">' + renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.sector) + ' · ' + App.escapeHtml(m.category) + '</small></td>' +
           dayCells +
           '</tr>'
         );
-      });
+      }
     });
+
+    var toggleAllWkBtn = renderToggleAllGroupsButton('wk-toggle-all', wkRes);
+
+    var groupToggle = (
+      '<div class="card-header" style="margin-bottom:0;">' +
+      '  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+      '    <div class="segmented">' +
+      '      <button type="button" class="segmented-btn' + (ui.weeklyGroupBy === 'sector' ? ' active' : '') + '" data-week-group="sector">Agrupar por Sector</button>' +
+      '      <button type="button" class="segmented-btn' + (ui.weeklyGroupBy === 'category' ? ' active' : '') + '" data-week-group="category">Agrupar por Categoria</button>' +
+      '    </div>' +
+      toggleAllWkBtn +
+      '  </div>' +
+      '  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+      '    <span style="font-size:12px;color:var(--text-light);">Clique numa célula para registar ou consultar ausência</span>' +
+      renderClearFiltersButton() +
+      '  </div>' +
+      '</div>' +
+      renderActiveFiltersChipsOnly()
+    );
 
     // Rodapé por Categoria (Presentes / Total em cada dia)
     var footerCells = weekDays.map(function (dayIso) {
@@ -902,7 +990,7 @@
       groupToggle +
       '<div class="week-table-wrap"><table class="week-table">' +
       '<thead><tr><th class="col-member">Membro</th>' + headerCols + '</tr></thead>' +
-      '<tbody>' + (bodyRows.join('') || '<tr><td colspan="8" class="empty-state">Sem membros para mostrar.</td></tr>') + '</tbody>' +
+      '<tbody>' + (wkRes.rowsHtml || '<tr><td colspan="8" class="empty-state">Sem membros para mostrar.</td></tr>') + '</tbody>' +
       '<tfoot><tr class="week-footer-row"><td class="col-member"><strong>Presentes por Categoria</strong><br><small class="tip-label" style="color:var(--text-light);" data-tooltip="FTE (Full-Time Equivalent): presença em dia completo = 1,0; meio-dia (Manhã/Tarde) = 0,5.">Equivalente dia completo (FTE)</small></td>' + footerCells + '</tr></tfoot>' +
       '</table></div></div>'
     );
@@ -1046,10 +1134,14 @@
     members.forEach(function (m) { mMap[m.id] = m; });
     var q = ui.listSearch.trim().toLowerCase();
     var customHolidays = state.settings.customHolidays || [];
+    var anchorYear = D.parseISO(ui.anchorDate).getFullYear();
+    var yearStart = anchorYear + '-01-01';
+    var yearEnd = anchorYear + '-12-31';
 
     var list = state.absences.filter(function (a) {
       var m = mMap[a.memberId];
       if (!m) return false;
+      if (ui.listYearScope === 'year' && (a.endDate < yearStart || a.startDate > yearEnd)) return false;
       if (!ui.filters.includePending && a.status === 'pendente') return false;
       if (ui.filters.reason !== 'ALL' && a.reason !== ui.filters.reason) return false;
       if (q) {
@@ -1084,6 +1176,7 @@
 
   function renderListView() {
     var rowsData = getFilteredListRecords();
+    var listYear = D.parseISO(ui.anchorDate).getFullYear();
 
     function thSort(key, label, isNum) {
       var arrow = ui.listSortBy === key ? (ui.listSortDir === 'asc' ? ' ▲' : ' ▼') : '';
@@ -1124,6 +1217,10 @@
       '    <div class="card-header">' +
       '      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
       '        <input type="search" class="input" id="list-search" placeholder="Pesquisar pessoa, sector, razão ou nota..." value="' + App.escapeHtml(ui.listSearch) + '" style="min-width:260px;" />' +
+      '        <select class="input-select" id="list-year-scope" aria-label="Âmbito de anos">' +
+      '          <option value="all"' + (ui.listYearScope === 'all' ? ' selected' : '') + '>Todos os anos</option>' +
+      '          <option value="year"' + (ui.listYearScope === 'year' ? ' selected' : '') + '>Apenas ' + listYear + '</option>' +
+      '        </select>' +
       '        <span style="font-size:12.5px;color:var(--text-light);">' + rowsData.length + ' registo(s)</span>' +
       renderClearFiltersButton() +
       '      </div>' +
@@ -1166,9 +1263,13 @@
   }
 
   function navigatePeriod(delta) {
-    if (ui.subView === 'anual') {
+    if (ui.subView === 'anual' || ui.subView === 'lista') {
       ui.anchorDate = D.addMonthsISO(ui.anchorDate, delta * 12);
-    } else if (ui.subView === 'mensal' || ui.subView === 'mensal_resumo' || ui.subView === 'lista') {
+      if (ui.subView === 'lista') {
+        ui.listYearScope = 'year';
+        saveCalendarPrefs();
+      }
+    } else if (ui.subView === 'mensal' || ui.subView === 'mensal_resumo') {
       ui.anchorDate = D.addMonthsISO(ui.anchorDate, delta);
     } else if (ui.subView === 'semanal') {
       ui.anchorDate = D.addDaysISO(ui.anchorDate, delta * 7);
@@ -1177,10 +1278,49 @@
     }
   }
 
+  function bindGroupToggleControls(container, rerender, attrName, toggleAllId, collapsedMap) {
+    container.querySelectorAll('[' + attrName + ']').forEach(function (row) {
+      function toggleGroup() {
+        var key = row.getAttribute(attrName);
+        if (!key) return;
+        collapsedMap[key] = !collapsedMap[key];
+        saveCalendarPrefs();
+        rerender();
+      }
+      row.addEventListener('click', toggleGroup);
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleGroup();
+        }
+      });
+    });
+
+    var toggleAll = container.querySelector('#' + toggleAllId);
+    if (toggleAll) {
+      toggleAll.addEventListener('click', function () {
+        var expandAll = toggleAll.getAttribute('data-all-collapsed') === '1';
+        var tKeys = [];
+        var sKeys = [];
+        try { tKeys = JSON.parse(toggleAll.getAttribute('data-top-keys') || '[]'); } catch (e) {}
+        try { sKeys = JSON.parse(toggleAll.getAttribute('data-sub-keys') || '[]'); } catch (e) {}
+        if (expandAll) {
+          tKeys.forEach(function (k) { collapsedMap[k] = false; });
+          sKeys.forEach(function (k) { collapsedMap[k] = false; });
+        } else {
+          tKeys.forEach(function (k) { collapsedMap[k] = true; });
+        }
+        saveCalendarPrefs();
+        rerender();
+      });
+    }
+  }
+
   function bind(container, rerender) {
     container.querySelectorAll('[data-subview]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         ui.subView = btn.getAttribute('data-subview');
+        saveCalendarPrefs();
         rerender();
       });
     });
@@ -1244,6 +1384,7 @@
     container.querySelectorAll('[data-annual-mode]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         ui.annualMode = btn.getAttribute('data-annual-mode');
+        saveCalendarPrefs();
         rerender();
       });
     });
@@ -1251,6 +1392,7 @@
     container.querySelectorAll('[data-week-group]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         ui.weeklyGroupBy = btn.getAttribute('data-week-group');
+        saveCalendarPrefs();
         rerender();
       });
     });
@@ -1258,43 +1400,13 @@
     container.querySelectorAll('[data-month-group]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         ui.monthlyGroupBy = btn.getAttribute('data-month-group');
+        saveCalendarPrefs();
         rerender();
       });
     });
 
-    container.querySelectorAll('[data-mp-toggle]').forEach(function (row) {
-      function toggleMpGroup() {
-        var key = row.getAttribute('data-mp-toggle');
-        if (!key) return;
-        ui.monthlyCollapsed[key] = !ui.monthlyCollapsed[key];
-        rerender();
-      }
-      row.addEventListener('click', toggleMpGroup);
-      row.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          toggleMpGroup();
-        }
-      });
-    });
-
-    var mpToggleAll = container.querySelector('#mp-toggle-all');
-    if (mpToggleAll) {
-      mpToggleAll.addEventListener('click', function () {
-        var expandAll = mpToggleAll.getAttribute('data-all-collapsed') === '1';
-        var tKeys = [];
-        var sKeys = [];
-        try { tKeys = JSON.parse(mpToggleAll.getAttribute('data-top-keys') || '[]'); } catch (e) {}
-        try { sKeys = JSON.parse(mpToggleAll.getAttribute('data-sub-keys') || '[]'); } catch (e) {}
-        if (expandAll) {
-          tKeys.forEach(function (k) { ui.monthlyCollapsed[k] = false; });
-          sKeys.forEach(function (k) { ui.monthlyCollapsed[k] = false; });
-        } else {
-          tKeys.forEach(function (k) { ui.monthlyCollapsed[k] = true; });
-        }
-        rerender();
-      });
-    }
+    bindGroupToggleControls(container, rerender, 'data-mp-toggle', 'mp-toggle-all', ui.monthlyCollapsed);
+    bindGroupToggleControls(container, rerender, 'data-wk-toggle', 'wk-toggle-all', ui.weeklyCollapsed);
 
     if (activeDragMouseUp) {
       document.removeEventListener('mouseup', activeDragMouseUp);
@@ -1370,6 +1482,7 @@
       el.addEventListener('click', function () {
         ui.anchorDate = el.getAttribute('data-open-day');
         ui.subView = 'diario';
+        saveCalendarPrefs();
         rerender();
       });
     });
@@ -1378,6 +1491,7 @@
       el.addEventListener('click', function () {
         ui.anchorDate = el.getAttribute('data-open-month');
         ui.subView = 'mensal';
+        saveCalendarPrefs();
         rerender();
       });
     });
@@ -1430,6 +1544,15 @@
       });
     }
 
+    var yearScopeEl = container.querySelector('#list-year-scope');
+    if (yearScopeEl) {
+      yearScopeEl.addEventListener('change', function () {
+        ui.listYearScope = yearScopeEl.value === 'year' ? 'year' : 'all';
+        saveCalendarPrefs();
+        rerender();
+      });
+    }
+
     container.querySelectorAll('[data-sort-col]').forEach(function (th) {
       th.addEventListener('click', function () {
         var col = th.getAttribute('data-sort-col');
@@ -1478,6 +1601,7 @@
         } else if (ui.subView === 'mensal') {
           App.PdfExport.exportMonthlyPDF(d.getFullYear(), d.getMonth(), opts);
         } else if (ui.subView === 'mensal_resumo') {
+          opts.groupBy = ui.monthlyGroupBy;
           App.PdfExport.exportMonthlySummaryPDF(getMonthlySummaryData(), opts);
         } else if (ui.subView === 'semanal') {
           App.PdfExport.exportWeeklyPDF(D.startOfWeekISO(ui.anchorDate), ui.weeklyGroupBy, opts);
@@ -1565,9 +1689,11 @@
     openDay: function (isoDate) {
       ui.anchorDate = isoDate;
       ui.subView = 'diario';
+      saveCalendarPrefs();
     },
     setSubView: function (sub) {
       ui.subView = sub;
+      saveCalendarPrefs();
     },
     openMemberList: function (memberId) {
       openMemberInList(memberId);

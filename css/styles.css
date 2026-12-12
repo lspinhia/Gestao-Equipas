@@ -2215,7 +2215,7 @@ textarea {
   border-style: dashed;
 }
 
-/* Sub-agrupamentos enroláveis na Matriz Mensal por Pessoa */
+/* Sub-agrupamentos enroláveis nas vistas Mensal (Resumo) e Semanal */
 .mp-group-row,
 .mp-subgroup-row {
   cursor: pointer;
@@ -2223,7 +2223,9 @@ textarea {
 }
 
 .month-person-table tr.mp-group-row td.mp-group-cell,
-.month-person-table tr.mp-group-row td.mp-group-fill {
+.month-person-table tr.mp-group-row td.mp-group-fill,
+.week-table tr.mp-group-row td.mp-group-cell,
+.week-table tr.mp-group-row td.mp-group-fill {
   background: var(--surface-muted) !important;
   font-weight: 700;
   color: var(--text-strong);
@@ -2233,12 +2235,16 @@ textarea {
 }
 
 .month-person-table tr.mp-group-row:hover td.mp-group-cell,
-.month-person-table tr.mp-group-row:hover td.mp-group-fill {
+.month-person-table tr.mp-group-row:hover td.mp-group-fill,
+.week-table tr.mp-group-row:hover td.mp-group-cell,
+.week-table tr.mp-group-row:hover td.mp-group-fill {
   background: var(--ghost-hover) !important;
 }
 
 .month-person-table tr.mp-subgroup-row td.mp-subgroup-cell,
-.month-person-table tr.mp-subgroup-row td.mp-subgroup-fill {
+.month-person-table tr.mp-subgroup-row td.mp-subgroup-fill,
+.week-table tr.mp-subgroup-row td.mp-subgroup-cell,
+.week-table tr.mp-subgroup-row td.mp-subgroup-fill {
   background: var(--surface-alt) !important;
   font-weight: 600;
   color: var(--text);
@@ -2246,13 +2252,50 @@ textarea {
   text-align: left;
 }
 
-.month-person-table tr.mp-subgroup-row td.mp-subgroup-cell {
+.month-person-table tr.mp-subgroup-row td.mp-subgroup-cell,
+.week-table tr.mp-subgroup-row td.mp-subgroup-cell {
   box-shadow: inset 3px 0 0 var(--primary), 2px 0 6px rgba(15, 23, 42, 0.05);
 }
 
 .month-person-table tr.mp-subgroup-row:hover td.mp-subgroup-cell,
-.month-person-table tr.mp-subgroup-row:hover td.mp-subgroup-fill {
+.month-person-table tr.mp-subgroup-row:hover td.mp-subgroup-fill,
+.week-table tr.mp-subgroup-row:hover td.mp-subgroup-cell,
+.week-table tr.mp-subgroup-row:hover td.mp-subgroup-fill {
   background: var(--ghost-hover) !important;
+}
+
+/* Faixa de aviso de atualização (App Desktop) */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.update-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.update-banner-text span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .mp-group-chevron {

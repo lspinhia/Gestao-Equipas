@@ -233,6 +233,46 @@
     });
   }
 
+  function showUpdateBanner(newVersion, releaseUrl) {
+    if (!newVersion) return;
+    var main = document.getElementById('main-content');
+    var parent = main ? main.parentNode : null;
+    if (!parent) return;
+
+    var existing = document.getElementById('app-update-banner');
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var banner = document.createElement('div');
+    banner.id = 'app-update-banner';
+    banner.className = 'update-banner no-print';
+    banner.setAttribute('role', 'status');
+
+    var safeVer = App.escapeHtml(String(newVersion).replace(/^v/i, ''));
+    var currVer = App.escapeHtml((App.CONFIG && App.CONFIG.APP_VERSION) || '');
+    var safeUrl = releaseUrl && /^https?:\/\//i.test(releaseUrl)
+      ? App.escapeHtml(releaseUrl)
+      : 'https://github.com/lspinhia/Gestao-Equipas/releases/latest';
+
+    banner.innerHTML = (
+      '<div class="update-banner-text">' +
+      '  <strong>Nova versão v' + safeVer + ' disponível</strong>' +
+      (currVer ? ' <span>(versão atual: v' + currVer + ')</span>' : '') +
+      '</div>' +
+      '<div class="update-banner-actions">' +
+      '  <a class="btn btn-primary btn-xs" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">Transferir atualização</a>' +
+      '  <button type="button" class="btn btn-ghost btn-xs" id="btn-dismiss-update-banner" aria-label="Dispensar aviso">✕</button>' +
+      '</div>'
+    );
+
+    parent.insertBefore(banner, main);
+    var dismissBtn = document.getElementById('btn-dismiss-update-banner');
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', function () {
+        if (banner.parentNode) banner.parentNode.removeChild(banner);
+      });
+    }
+  }
+
   App.UI = {
     toast: toast,
     getTheme: getTheme,
@@ -241,7 +281,8 @@
     setPalette: applyPalette,
     getFont: getFont,
     setFont: applyFont,
-    enhanceDateInputs: enhanceDateInputs
+    enhanceDateInputs: enhanceDateInputs,
+    showUpdateBanner: showUpdateBanner
   };
 
   function updateChrome() {
@@ -414,6 +455,18 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         App.Modals.closeModal();
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      var jumpBtn = e.target && e.target.closest ? e.target.closest('[data-jump-member]') : null;
+      if (!jumpBtn) return;
+      e.stopPropagation();
+      var memberId = jumpBtn.getAttribute('data-jump-member');
+      if (!memberId) return;
+      if (App.Views && App.Views.Calendars && typeof App.Views.Calendars.openMemberList === 'function') {
+        App.Views.Calendars.openMemberList(memberId);
+        App.Router.navigate('calendarios');
       }
     });
   }
