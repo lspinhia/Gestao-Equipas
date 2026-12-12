@@ -342,6 +342,48 @@ function testAboutDownloadButtons() {
   assert(aboutHtml.indexOf('id="btn-download-win-portable"') >= 0, 'About view should render Windows Portable download button');
   assert(aboutHtml.indexOf('https://github.com/' + repo + '/releases/latest/download/Gestao-de-Pessoas-Portable.exe') >= 0, 'Portable URL should point to latest release asset');
   assert(aboutHtml.indexOf('id="btn-view-releases"') >= 0, 'About view should render link to Releases page');
+  assert(aboutHtml.indexOf('id="btn-check-updates"') >= 0, 'About view should render manual Check Updates button');
+}
+
+function testUpdateBannerAndSemver() {
+  const { sandbox, load } = createAppSandbox();
+  let insertedBanner = null;
+  const fakeParent = {
+    insertBefore: function (el) { insertedBanner = el; },
+    removeChild: function () { insertedBanner = null; }
+  };
+  const fakeMain = { parentNode: fakeParent };
+  sandbox.document.getElementById = function (id) {
+    if (id === 'main-content') return fakeMain;
+    if (id === 'app-update-banner') return insertedBanner;
+    return null;
+  };
+  sandbox.document.createElement = function () {
+    return {
+      id: '',
+      className: '',
+      innerHTML: '',
+      style: {},
+      parentNode: fakeParent,
+      setAttribute: function () {},
+      getContext: function () { return null; }
+    };
+  };
+
+  load('js/app.js');
+  const UI = sandbox.App.UI;
+  assert.strictEqual(UI.compareSemver('1.2.2', '1.2.1'), 1, '1.2.2 > 1.2.1');
+  assert.strictEqual(UI.compareSemver('1.10.0', '1.2.9'), 1, '1.10.0 > 1.2.9');
+  assert.strictEqual(UI.compareSemver('v1.2.2', '1.2.2'), 0, 'v1.2.2 == 1.2.2');
+  assert.strictEqual(UI.compareSemver('1.2.0', '1.2.2'), -1, '1.2.0 < 1.2.2');
+
+  UI.showUpdateBanner('1.3.0', 'https://github.com/lspinhia/Gestao-Equipas/releases/tag/v1.3.0');
+  assert(insertedBanner && insertedBanner.innerHTML, 'showUpdateBanner should insert banner above main-content');
+  assert(insertedBanner.innerHTML.indexOf('id="update-banner-installer"') >= 0, 'Banner should contain direct Installer link');
+  assert(insertedBanner.innerHTML.indexOf('Gestao-de-Pessoas-Setup-1.3.0.exe') >= 0, 'Banner Installer link should target v1.3.0');
+  assert(insertedBanner.innerHTML.indexOf('id="update-banner-portable"') >= 0, 'Banner should contain direct Portable link');
+  assert(insertedBanner.innerHTML.indexOf('Gestao-de-Pessoas-Portable.exe') >= 0, 'Banner Portable link should target latest Portable exe');
+  assert(insertedBanner.innerHTML.indexOf('id="update-banner-release"') >= 0, 'Banner should contain Release link');
 }
 
 function testArchivePreviousDist() {
@@ -375,6 +417,7 @@ const tests = [
   ['Role permissions and strict sector isolation', testPermissionsAndSectorIsolation],
   ['Calendários features, prefs persistence, and PDF exports', testCalendarsAndPdfExports],
   ['About view Windows download buttons', testAboutDownloadButtons],
+  ['Update banner direct links and semver comparison', testUpdateBannerAndSemver],
   ['Previous-version desktop executable archiving', testArchivePreviousDist]
 ];
 

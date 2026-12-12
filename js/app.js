@@ -233,6 +233,25 @@
     });
   }
 
+  function parseSemver(ver) {
+    var clean = String(ver || '').trim().replace(/^v/i, '').split('-')[0];
+    var parts = clean.split('.').map(function (p) {
+      var n = parseInt(p, 10);
+      return isFinite(n) && n >= 0 ? n : 0;
+    });
+    return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+  }
+
+  function compareSemver(a, b) {
+    var pa = parseSemver(a);
+    var pb = parseSemver(b);
+    for (var i = 0; i < 3; i++) {
+      if (pa[i] > pb[i]) return 1;
+      if (pa[i] < pb[i]) return -1;
+    }
+    return 0;
+  }
+
   function showUpdateBanner(newVersion, releaseUrl) {
     if (!newVersion) return;
     var main = document.getElementById('main-content');
@@ -247,11 +266,15 @@
     banner.className = 'update-banner no-print';
     banner.setAttribute('role', 'status');
 
-    var safeVer = App.escapeHtml(String(newVersion).replace(/^v/i, ''));
+    var repo = (App.CONFIG && App.CONFIG.GITHUB_REPO) || 'lspinhia/Gestao-Equipas';
+    var cleanVer = String(newVersion).trim().replace(/^v/i, '');
+    var safeVer = App.escapeHtml(cleanVer);
     var currVer = App.escapeHtml((App.CONFIG && App.CONFIG.APP_VERSION) || '');
-    var safeUrl = releaseUrl && /^https?:\/\//i.test(releaseUrl)
+    var installerUrl = App.escapeHtml('https://github.com/' + repo + '/releases/download/v' + cleanVer + '/Gestao-de-Pessoas-Setup-' + cleanVer + '.exe');
+    var portableUrl = App.escapeHtml('https://github.com/' + repo + '/releases/latest/download/Gestao-de-Pessoas-Portable.exe');
+    var safeReleaseUrl = releaseUrl && /^https?:\/\//i.test(releaseUrl)
       ? App.escapeHtml(releaseUrl)
-      : 'https://github.com/lspinhia/Gestao-Equipas/releases/latest';
+      : App.escapeHtml('https://github.com/' + repo + '/releases/latest');
 
     banner.innerHTML = (
       '<div class="update-banner-text">' +
@@ -259,7 +282,9 @@
       (currVer ? ' <span>(versão atual: v' + currVer + ')</span>' : '') +
       '</div>' +
       '<div class="update-banner-actions">' +
-      '  <a class="btn btn-primary btn-xs" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">Transferir atualização</a>' +
+      '  <a class="btn btn-primary btn-xs" id="update-banner-installer" href="' + installerUrl + '" target="_blank" rel="noopener noreferrer">Descarregar Instalador (v' + safeVer + ')</a>' +
+      '  <a class="btn btn-secondary btn-xs" id="update-banner-portable" href="' + portableUrl + '" target="_blank" rel="noopener noreferrer">Descarregar Portátil</a>' +
+      '  <a class="btn btn-ghost btn-xs" id="update-banner-release" href="' + safeReleaseUrl + '" target="_blank" rel="noopener noreferrer">Ver Release</a>' +
       '  <button type="button" class="btn btn-ghost btn-xs" id="btn-dismiss-update-banner" aria-label="Dispensar aviso">✕</button>' +
       '</div>'
     );
@@ -273,6 +298,74 @@
     }
   }
 
+  async function fetchWithTimeout(url, opts, timeoutMs) {
+    if (typeof global.fetch !== 'function') {
+      throw new Error('fetch indisponível');
+    }
+    var controller = typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs || 6000) : null;
+    try {
+      var fetchOpts = Object.assign({}, opts || {});
+      if (controller) fetchOpts.signal = controller.signal;
+      return await global.fetch(url, fetchOpts);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function checkForUpdates() {
+    var localVersion = (App.CONFIG && App.CONFIG.APP_VERSION) || '1.0.0';
+    var repo = (App.CONFIG && App.CONFIG.GITHUB_REPO) || 'lspinhia/Gestao-Equipas';
+
+    if (global.navigator && 'serviceWorker' in global.navigator && global.navigator.serviceWorker.getRegistration) {
+      global.navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (reg && typeof reg.update === 'function') reg.update().catch(function () {});
+      }).catch(function () {});
+    }
+
+    var remoteVersion = null;
+    var releaseUrl = 'https://github.com/' + repo + '/releases/latest';
+
+    try {
+      var res = await fetchWithTimeout('https://api.github.com/repos/' + repo + '/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      }, 6000);
+      if (res && res.ok) {
+        var json = await res.json();
+        if (json && json.tag_name) {
+          remoteVersion = String(json.tag_name).trim().replace(/^v/i, '');
+          if (json.html_url) releaseUrl = json.html_url;
+        }
+      }
+    } catch (err) {}
+
+    if (!remoteVersion) {
+      try {
+        var cfgRes = await fetchWithTimeout('https://lspinhia.github.io/Gestao-Equipas/js/config.js?t=' + Date.now(), {
+          cache: 'no-store'
+        }, 6000);
+        if (cfgRes && cfgRes.ok) {
+          var txt = await cfgRes.text();
+          var m = txt.match(/APP_VERSION\s*:\s*['"]([^'"]+)['"]/);
+          if (m && m[1]) {
+            remoteVersion = m[1].trim();
+          }
+        }
+      } catch (err2) {}
+    }
+
+    if (!remoteVersion) {
+      return { status: 'error', localVersion: localVersion, remoteVersion: null, releaseUrl: releaseUrl };
+    }
+
+    if (compareSemver(remoteVersion, localVersion) > 0) {
+      showUpdateBanner(remoteVersion, releaseUrl);
+      return { status: 'update', localVersion: localVersion, remoteVersion: remoteVersion, releaseUrl: releaseUrl };
+    }
+
+    return { status: 'up_to_date', localVersion: localVersion, remoteVersion: remoteVersion, releaseUrl: releaseUrl };
+  }
+
   App.UI = {
     toast: toast,
     getTheme: getTheme,
@@ -282,7 +375,9 @@
     getFont: getFont,
     setFont: applyFont,
     enhanceDateInputs: enhanceDateInputs,
-    showUpdateBanner: showUpdateBanner
+    compareSemver: compareSemver,
+    showUpdateBanner: showUpdateBanner,
+    checkForUpdates: checkForUpdates
   };
 
   function updateChrome() {

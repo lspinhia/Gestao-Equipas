@@ -600,6 +600,8 @@
       '      <a class="btn btn-primary btn-sm" id="btn-download-win-installer" href="' + App.escapeHtml(installerUrl) + '" target="_blank" rel="noopener noreferrer">Descarregar App Windows (Instalador v' + App.escapeHtml(ver) + ')</a>' +
       '      <a class="btn btn-secondary btn-sm" id="btn-download-win-portable" href="' + App.escapeHtml(portableUrl) + '" target="_blank" rel="noopener noreferrer">Descarregar App Windows (Portátil)</a>' +
       '      <a class="btn btn-ghost btn-sm" id="btn-view-releases" href="' + App.escapeHtml(releasesLatestUrl) + '" target="_blank" rel="noopener noreferrer">Ver página de Releases</a>' +
+      '      <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates">Verificar atualizações</button>' +
+      '      <span id="update-check-status" style="font-size:12px;color:var(--text-muted);"></span>' +
       '    </div>' +
       '    <p style="margin:10px 0 0;color:var(--text-light);font-size:11.5px;">' +
       '      Nota: na primeira execução após download da Internet, o Windows SmartScreen pode apresentar um aviso de editor desconhecido — clique em <em>Mais informações → Executar mesmo assim</em>.' +
@@ -683,6 +685,35 @@
         }
       });
     });
+
+    var checkUpdBtn = container.querySelector('#btn-check-updates');
+    if (checkUpdBtn && App.UI && typeof App.UI.checkForUpdates === 'function') {
+      checkUpdBtn.addEventListener('click', async function () {
+        var statusEl = container.querySelector('#update-check-status');
+        checkUpdBtn.disabled = true;
+        checkUpdBtn.textContent = 'A verificar...';
+        if (statusEl) statusEl.textContent = '';
+        try {
+          var res = await App.UI.checkForUpdates();
+          if (res && res.status === 'update') {
+            if (statusEl) statusEl.textContent = 'Nova versão v' + res.remoteVersion + ' disponível!';
+            App.UI.toast('Nova versão v' + res.remoteVersion + ' disponível!', 'info');
+          } else if (res && res.status === 'up_to_date') {
+            if (statusEl) statusEl.textContent = 'Versão atualizada (v' + res.localVersion + ').';
+            App.UI.toast('Já está a utilizar a versão mais recente (v' + res.localVersion + ').', 'success');
+          } else {
+            if (statusEl) statusEl.textContent = 'Não foi possível verificar (sem ligação).';
+            App.UI.toast('Não foi possível verificar atualizações. Verifique a ligação à Internet.', 'warning');
+          }
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'Erro ao verificar atualizações.';
+          App.UI.toast('Erro ao verificar atualizações.', 'error');
+        } finally {
+          checkUpdBtn.disabled = false;
+          checkUpdBtn.textContent = 'Verificar atualizações';
+        }
+      });
+    }
   }
 
   function bindApprovals(container) {
