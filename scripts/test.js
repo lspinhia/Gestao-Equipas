@@ -67,6 +67,7 @@ function createAppSandbox(initialStorage) {
   load('js/store.js');
   load('js/pdf-export.js');
   load('js/views/calendars.js');
+  load('js/views/management.js');
 
   sandbox.App.Cloud = {
     isConfigured: function () { return false; },
@@ -329,6 +330,20 @@ function testCalendarsAndPdfExports() {
   assert(savedPdfs[1].pages >= 2, 'Monthly Summary PDF should include at least 2 pages (FTE matrix + Person matrix)');
 }
 
+function testAboutDownloadButtons() {
+  const { sandbox } = createAppSandbox();
+  const App = sandbox.App;
+  App.Store.init();
+  const aboutHtml = App.Views.About.render();
+  const ver = App.CONFIG.APP_VERSION;
+  const repo = App.CONFIG.GITHUB_REPO;
+  assert(aboutHtml.indexOf('id="btn-download-win-installer"') >= 0, 'About view should render Windows Installer download button');
+  assert(aboutHtml.indexOf('https://github.com/' + repo + '/releases/download/v' + ver + '/Gestao-de-Pessoas-Setup-' + ver + '.exe') >= 0, 'Installer URL should match current version');
+  assert(aboutHtml.indexOf('id="btn-download-win-portable"') >= 0, 'About view should render Windows Portable download button');
+  assert(aboutHtml.indexOf('https://github.com/' + repo + '/releases/latest/download/Gestao-de-Pessoas-Portable.exe') >= 0, 'Portable URL should point to latest release asset');
+  assert(aboutHtml.indexOf('id="btn-view-releases"') >= 0, 'About view should render link to Releases page');
+}
+
 function testArchivePreviousDist() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gp-archive-test-'));
   try {
@@ -359,6 +374,7 @@ const tests = [
   ['Portuguese holidays and working-day calculations', testHolidaysAndWorkingDays],
   ['Role permissions and strict sector isolation', testPermissionsAndSectorIsolation],
   ['Calendários features, prefs persistence, and PDF exports', testCalendarsAndPdfExports],
+  ['About view Windows download buttons', testAboutDownloadButtons],
   ['Previous-version desktop executable archiving', testArchivePreviousDist]
 ];
 

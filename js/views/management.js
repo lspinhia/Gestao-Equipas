@@ -563,6 +563,12 @@
       return '<div class="stack-md">' + topToolbar + App.Manual.renderHtml() + '</div>';
     }
 
+    var repo = App.CONFIG.GITHUB_REPO || 'lspinhia/Gestao-Equipas';
+    var ver = App.CONFIG.APP_VERSION || '1.2.1';
+    var releasesLatestUrl = 'https://github.com/' + repo + '/releases/latest';
+    var installerUrl = 'https://github.com/' + repo + '/releases/download/v' + ver + '/Gestao-de-Pessoas-Setup-' + ver + '.exe';
+    var portableUrl = 'https://github.com/' + repo + '/releases/latest/download/Gestao-de-Pessoas-Portable.exe';
+
     return (
       '<div class="stack-md">' +
       topToolbar +
@@ -580,6 +586,24 @@
       '        </p>' +
       '      </div>' +
       '    </div>' +
+      '  </div>' +
+
+      '  <div class="card no-print">' +
+      '    <div class="card-header" style="margin-bottom:8px;">' +
+      '      <h3 class="card-title">Descarregar App Desktop (Windows)</h3>' +
+      '      <span class="badge badge-sector">Release v' + App.escapeHtml(ver) + '</span>' +
+      '    </div>' +
+      '    <p style="margin:0 0 12px;color:var(--text-muted);font-size:13px;line-height:1.5;">' +
+      '      Transfira diretamente a versão mais recente para Windows a partir do GitHub Releases: escolha o <strong>Instalador clássico</strong> (cria atalhos no computador) ou a versão <strong>Portátil</strong> (executável único sem instalação).' +
+      '    </p>' +
+      '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+      '      <a class="btn btn-primary btn-sm" id="btn-download-win-installer" href="' + App.escapeHtml(installerUrl) + '" target="_blank" rel="noopener noreferrer">Descarregar App Windows (Instalador v' + App.escapeHtml(ver) + ')</a>' +
+      '      <a class="btn btn-secondary btn-sm" id="btn-download-win-portable" href="' + App.escapeHtml(portableUrl) + '" target="_blank" rel="noopener noreferrer">Descarregar App Windows (Portátil)</a>' +
+      '      <a class="btn btn-ghost btn-sm" id="btn-view-releases" href="' + App.escapeHtml(releasesLatestUrl) + '" target="_blank" rel="noopener noreferrer">Ver página de Releases</a>' +
+      '    </div>' +
+      '    <p style="margin:10px 0 0;color:var(--text-light);font-size:11.5px;">' +
+      '      Nota: na primeira execução após download da Internet, o Windows SmartScreen pode apresentar um aviso de editor desconhecido — clique em <em>Mais informações → Executar mesmo assim</em>.' +
+      '    </p>' +
       '  </div>' +
 
       '  <div class="grid-2">' +

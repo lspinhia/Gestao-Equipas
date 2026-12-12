@@ -5,7 +5,8 @@
 
   App.CONFIG = {
     APP_NAME: 'Gestão de Pessoas',
-    APP_VERSION: '1.2.0',
+    APP_VERSION: '1.2.1',
+    GITHUB_REPO: 'lspinhia/Gestao-Equipas',
     AUTHOR: 'Luís Santos Pinheiro',
     COPYRIGHT_YEAR: 2026,
     COPYRIGHT_TEXT: '© 2026 Luís Santos Pinheiro - created with Antigravity',

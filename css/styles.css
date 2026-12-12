@@ -584,6 +584,11 @@ textarea {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, opacity 0.15s;
   white-space: nowrap;
+  text-decoration: none;
+}
+
+a.btn {
+  text-decoration: none;
 }
 
 .btn:disabled {
