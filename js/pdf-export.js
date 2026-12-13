@@ -1062,10 +1062,15 @@
         return D.formatNumberPT(cell.presentFTE) + ' / ' + cell.total;
       })).concat([D.formatNumberPT(r.presentFTE) + ' / ' + r.total]);
     });
+    var secColStyles = {};
+    for (var sci = 1; sci <= App.CONFIG.CATEGORIES.length; sci++) {
+      secColStyles[sci] = { halign: 'right' };
+    }
+    secColStyles[App.CONFIG.CATEGORIES.length + 1] = { halign: 'right', fontStyle: 'bold' };
     doc.autoTable(Object.assign(baseTableOptions(y), {
       head: [secHead],
       body: secBody,
-      columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right', fontStyle: 'bold' } }
+      columnStyles: secColStyles
     }));
 
     stampHeaderAndFooter(doc, 'Folha Diária de Presenças e Ausências', D.formatDateLongPT(isoDate), formatFiltersSummary(options));
@@ -1229,6 +1234,7 @@
         safePdfText(m.email || '-'),
         safePdfText(m.sector),
         safePdfText(m.category),
+        safePdfText((App.formatMemberIdentification && App.formatMemberIdentification(m)) || '-'),
         safePdfText(m.specialty || App.CONFIG.DEFAULT_SPECIALTY),
         safePdfText(roleMeta.label),
         safePdfText(stay),
@@ -1238,12 +1244,12 @@
     });
 
     doc.autoTable(Object.assign(baseTableOptions(y), {
-      head: [['Nome', 'Título', 'Email', 'Sector', 'Categoria', 'Especialidade', 'Função', 'Permanência', 'Férias (' + year + ')', 'Estado']],
-      body: rows.length ? rows : [['Sem elementos para os filtros selecionados', '', '', '', '', '', '', '', '', '']],
-      styles: Object.assign(baseTableOptions(y).styles, { fontSize: 7 }),
-      columnStyles: { 0: { fontStyle: 'bold' }, 9: { halign: 'center', fontStyle: 'bold' } },
+      head: [['Nome', 'Título', 'Email', 'Sector', 'Categoria', 'Identificação', 'Especialidade', 'Função', 'Permanência', 'Férias (' + year + ')', 'Estado']],
+      body: rows.length ? rows : [['Sem elementos para os filtros selecionados', '', '', '', '', '', '', '', '', '', '']],
+      styles: Object.assign(baseTableOptions(y).styles, { fontSize: 6.7 }),
+      columnStyles: { 0: { fontStyle: 'bold' }, 10: { halign: 'center', fontStyle: 'bold' } },
       didParseCell: function (data) {
-        if (data.section === 'body' && data.column.index === 6 && members[data.row.index]) {
+        if (data.section === 'body' && data.column.index === 7 && members[data.row.index]) {
           var rMeta = App.CONFIG.ROLES[members[data.row.index].role];
           if (rMeta && rMeta.bg && rMeta.color) {
             data.cell.styles.fillColor = hexToRgb(rMeta.bg);
@@ -1251,7 +1257,7 @@
             data.cell.styles.fontStyle = 'bold';
           }
         }
-        if (data.section === 'body' && data.column.index === 9 && members[data.row.index]) {
+        if (data.section === 'body' && data.column.index === 10 && members[data.row.index]) {
           var active = members[data.row.index].active !== false;
           data.cell.styles.textColor = active ? [22, 101, 52] : [153, 27, 27];
         }
@@ -1288,6 +1294,7 @@
         : 'Permanente';
       return [
         safePdfText(App.formatMemberName(m)),
+        safePdfText((App.formatMemberIdentification && App.formatMemberIdentification(m)) || '-'),
         safePdfText(App.getCategoryMeta(m.category).short),
         m.internStartDate ? D.formatDatePT(m.internStartDate) : '-',
         safePdfText(m.sector),
@@ -1299,9 +1306,9 @@
       ];
     });
     doc.autoTable(Object.assign(baseTableOptions(y), {
-      head: [['Nome', 'Tipologia', 'Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência', 'Férias (' + year + ')']],
-      body: rows.length ? rows : [['Sem internos para os filtros selecionados', '', '', '', '', '', '', '', '']],
-      styles: Object.assign(baseTableOptions(y).styles, { fontSize: 7 })
+      head: [['Nome', 'Mec. / OM', 'Tipologia', 'Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência', 'Férias (' + year + ')']],
+      body: rows.length ? rows : [['Sem internos para os filtros selecionados', '', '', '', '', '', '', '', '', '']],
+      styles: Object.assign(baseTableOptions(y).styles, { fontSize: 6.7 })
     }));
 
     var internIds = {};

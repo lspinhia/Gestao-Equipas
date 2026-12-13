@@ -400,6 +400,10 @@
       sector: '1-D',
       category: 'Especialista',
       specialty: App.CONFIG.DEFAULT_SPECIALTY,
+      mecanografico: '',
+      omNumber: '',
+      medicalSchool: App.CONFIG.DEFAULT_MEDICAL_SCHOOL,
+      studentNumber: '',
       role: 'membro',
       vacationQuota: 22,
       stayStartDate: '',
@@ -428,6 +432,10 @@
       var r = App.CONFIG.ROLES[k];
       return '<option value="' + k + '"' + (m.role === k ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
     }).join('');
+    var schoolDatalist = '<datalist id="mem-school-list">' + (App.CONFIG.MEDICAL_SCHOOLS || []).map(function (sc) {
+      return '<option value="' + App.escapeHtml(sc) + '">';
+    }).join('') + '</datalist>';
+    var currentSchool = (m.medicalSchool && String(m.medicalSchool).trim()) ? m.medicalSchool : App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
 
     var bodyHtml = (
       '<form class="form-grid">' +
@@ -436,6 +444,10 @@
       '  <div class="form-field full"><label for="mem-email"><span class="tip-label" data-tooltip="Usado para associar automaticamente a conta quando o membro inicia sessão na Cloud.">Email (para login na Cloud)</span></label><input type="email" id="mem-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="ana.silva@equipa.pt"></div>' +
       '  <div class="form-field"><label for="mem-sector">Sector</label><select id="mem-sector" class="input-select">' + sectorOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-category">Categoria</label><select id="mem-category" class="input-select">' + catOpts + '</select></div>' +
+      '  <div class="form-field" id="mem-mecanografico-wrap"><label for="mem-mecanografico">Nº Mecanográfico</label><input type="text" id="mem-mecanografico" class="input" value="' + App.escapeHtml(m.mecanografico || '') + '" placeholder="Ex.: 12345"></div>' +
+      '  <div class="form-field" id="mem-om-wrap"><label for="mem-om-number">Nº OM</label><input type="text" id="mem-om-number" class="input" value="' + App.escapeHtml(m.omNumber || '') + '" placeholder="Ex.: 54321"></div>' +
+      '  <div class="form-field" id="mem-school-wrap"><label for="mem-medical-school">Faculdade de Origem</label><input type="text" id="mem-medical-school" class="input" list="mem-school-list" value="' + App.escapeHtml(currentSchool) + '" placeholder="Ex.: FMUL"></div>' +
+      '  <div class="form-field" id="mem-student-num-wrap"><label for="mem-student-number">Nº de Aluno</label><input type="text" id="mem-student-number" class="input" value="' + App.escapeHtml(m.studentNumber || '') + '" placeholder="Ex.: 20261234"></div>' +
       '  <div class="form-field full"><label for="mem-specialty">Especialidade (Ordem dos Médicos)</label><select id="mem-specialty" class="input-select">' + specOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-role"><span class="tip-label" data-tooltip="Define o âmbito de permissões: Coordenador (total e único com acesso a coordenadores), Gestor de Sector (aprova no sector), Membro Plus (vê todo o seu sector), Membro Clássico (vê apenas os próprios dados + agregados) ou Consulta (leitura).">Perfil de Acesso</span></label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
       '  <div class="form-field"><label for="mem-quota"><span class="tip-label" data-tooltip="Número máximo anual de dias úteis de férias atribuídos ao elemento (predefinição: 22).">Plafond Anual Férias (dias)</span></label><input type="number" id="mem-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
@@ -443,7 +455,8 @@
       '  <div class="form-field"><label for="mem-stay-end"><span class="tip-label" data-tooltip="Último dia da colocação temporária na equipa. Deixar vazio se permanente.">Permanência — Data Fim</span></label><input type="date" id="mem-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +
       '  <div class="form-field full"><small style="color:var(--text-light);">Deixe as datas de permanência vazias para elementos permanentes; preencha apenas para colocações temporárias no sector.</small></div>' +
       '  <div class="form-field full"><label class="checkbox-label"><input type="checkbox" id="mem-active"' + (m.active !== false ? ' checked' : '') + '> Membro ativo</label></div>' +
-      '</form>'
+      '</form>' +
+      schoolDatalist
     );
 
     var canDeleteMember = !isNew && App.Store.Permissions.canManageTeam() && existing.id !== App.Store.getCurrentUser().id;
@@ -455,6 +468,37 @@
     openModalHtml(isNew ? 'Adicionar Membro' : 'Editar Membro', bodyHtml, footerHtml);
 
     var root = getRoot();
+    var catSel = root.querySelector('#mem-category');
+    var mecWrap = root.querySelector('#mem-mecanografico-wrap');
+    var omWrap = root.querySelector('#mem-om-wrap');
+    var schoolWrap = root.querySelector('#mem-school-wrap');
+    var stuNumWrap = root.querySelector('#mem-student-num-wrap');
+    var schoolInp = root.querySelector('#mem-medical-school');
+    var specSel = root.querySelector('#mem-specialty');
+
+    function syncCategoryFields() {
+      var cat = catSel ? catSel.value : '';
+      var isMed = App.isMedicalCategory(cat);
+      var isStu = App.isStudentCategory(cat);
+      if (mecWrap) mecWrap.classList.toggle('hidden', !isMed);
+      if (omWrap) omWrap.classList.toggle('hidden', !isMed);
+      if (schoolWrap) schoolWrap.classList.toggle('hidden', !isStu);
+      if (stuNumWrap) stuNumWrap.classList.toggle('hidden', !isStu);
+      if (isStu) {
+        if (schoolInp && !schoolInp.value.trim()) {
+          schoolInp.value = App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
+        }
+        if (isNew && specSel && specSel.value === 'Medicina Interna') {
+          specSel.value = 'Não aplicável / Outra';
+        }
+      } else if (isMed && isNew && specSel && specSel.value === 'Não aplicável / Outra') {
+        specSel.value = App.CONFIG.DEFAULT_SPECIALTY;
+      }
+    }
+
+    if (catSel) catSel.addEventListener('change', syncCategoryFields);
+    syncCategoryFields();
+
     root.querySelector('#mem-cancel').addEventListener('click', closeModal);
     var delMemberBtn = root.querySelector('#mem-delete');
     if (delMemberBtn) {
@@ -481,6 +525,9 @@
     }
     root.querySelector('#mem-save').addEventListener('click', async function () {
       try {
+        var catVal = root.querySelector('#mem-category').value;
+        var isMed = App.isMedicalCategory(catVal);
+        var isStu = App.isStudentCategory(catVal);
         await App.Store.saveMember({
           id: existing ? existing.id : null,
           userId: existing ? existing.userId : null,
@@ -488,8 +535,12 @@
           name: root.querySelector('#mem-name').value,
           email: root.querySelector('#mem-email').value,
           sector: root.querySelector('#mem-sector').value,
-          category: root.querySelector('#mem-category').value,
+          category: catVal,
           specialty: root.querySelector('#mem-specialty').value,
+          mecanografico: isMed ? root.querySelector('#mem-mecanografico').value : '',
+          omNumber: isMed ? root.querySelector('#mem-om-number').value : '',
+          medicalSchool: isStu ? (root.querySelector('#mem-medical-school').value.trim() || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '',
+          studentNumber: isStu ? root.querySelector('#mem-student-number').value : '',
           role: root.querySelector('#mem-role').value,
           vacationQuota: Number(root.querySelector('#mem-quota').value),
           stayStartDate: root.querySelector('#mem-stay-start').value || null,
@@ -755,6 +806,8 @@
       sector: '1-D',
       category: 'Interno Formação Específica',
       specialty: App.CONFIG.DEFAULT_SPECIALTY,
+      mecanografico: '',
+      omNumber: '',
       role: 'membro',
       vacationQuota: 22,
       stayStartDate: '',
@@ -807,6 +860,8 @@
       '  <div class="form-field"><label for="int-start-date">Data de Início do Internato</label><input type="date" id="int-start-date" class="input" value="' + App.escapeHtml(m.internStartDate || '') + '"></div>' +
       '  <div class="form-field"><label for="int-sector">Sector</label><select id="int-sector" class="input-select">' + sectorOpts + '</select></div>' +
       '  <div class="form-field"><label for="int-tutor">Orientador de Formação</label><select id="int-tutor" class="input-select">' + tutorOpts + '</select></div>' +
+      '  <div class="form-field"><label for="int-mecanografico">Nº Mecanográfico</label><input type="text" id="int-mecanografico" class="input" value="' + App.escapeHtml(m.mecanografico || '') + '" placeholder="Ex.: 12345"></div>' +
+      '  <div class="form-field"><label for="int-om-number">Nº OM</label><input type="text" id="int-om-number" class="input" value="' + App.escapeHtml(m.omNumber || '') + '" placeholder="Ex.: 54321"></div>' +
       '  <div class="form-field full"><label for="int-specialty">Especialidade</label><select id="int-specialty" class="input-select">' + specOpts + '</select></div>' +
       '  <div class="form-field full"><label for="int-origin">Serviço / Hospital de Origem (se externo)</label><input type="text" id="int-origin" class="input" value="' + App.escapeHtml(m.originService || '') + '" placeholder="Ex.: ULS Santa Maria — Cardiologia"></div>' +
       '  <div class="form-field"><label for="int-stay-start">Permanência — Data Início</label><input type="date" id="int-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
@@ -857,6 +912,8 @@
           sector: root.querySelector('#int-sector').value,
           category: root.querySelector('#int-category').value,
           specialty: root.querySelector('#int-specialty').value,
+          mecanografico: root.querySelector('#int-mecanografico').value,
+          omNumber: root.querySelector('#int-om-number').value,
           role: root.querySelector('#int-role').value,
           vacationQuota: Number(root.querySelector('#int-quota').value),
           stayStartDate: root.querySelector('#int-stay-start').value || null,

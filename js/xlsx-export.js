@@ -553,7 +553,7 @@
   async function exportTeamXLSX(members, filtersSummary, year) {
     var wb = createWorkbook();
     var ws = wb.addWorksheet('Equipa', { views: [{ state: 'frozen', ySplit: 4 }] });
-    var headers = ['Título', 'Nome Completo', 'Email', 'Sector', 'Categoria', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas (' + year + ')', 'Disponíveis (' + year + ')', 'Estado'];
+    var headers = ['Título', 'Nome Completo', 'Email', 'Sector', 'Categoria', 'Nº Mecanográfico', 'Nº OM', 'Faculdade Origem', 'Nº Aluno', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas (' + year + ')', 'Disponíveis (' + year + ')', 'Estado'];
 
     setupSheetHeader(ws, 'Lista da Equipa (' + members.length + ' membros)', filtersSummary || 'Todos os membros', headers.length);
     ws.addRow(headers);
@@ -562,12 +562,18 @@
     members.forEach(function (m, idx) {
       var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
       var vac = App.Store.getMemberVacationBalance(m.id, year);
+      var isMed = App.isMedicalCategory(m.category);
+      var isStu = App.isStudentCategory(m.category);
       var row = ws.addRow([
         m.title || '',
         App.formatMemberName(m),
         m.email || '',
         m.sector,
         m.category,
+        isMed ? (m.mecanografico || '') : '',
+        isMed ? (m.omNumber || '') : '',
+        isStu ? (m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '',
+        isStu ? (m.studentNumber || '') : '',
         m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
         roleMeta.label,
         m.stayStartDate ? D.formatDatePT(m.stayStartDate) : 'Permanente',
@@ -577,19 +583,19 @@
         vac.remainingDays,
         m.active === false ? 'Inativo' : 'Ativo'
       ]);
-      styleDataRow(row, idx % 2 === 1, [10, 11, 12]);
-      row.getCell(11).numFmt = '0.0';
-      row.getCell(12).numFmt = '0.0';
+      styleDataRow(row, idx % 2 === 1, [14, 15, 16]);
+      row.getCell(15).numFmt = '0.0';
+      row.getCell(16).numFmt = '0.0';
       if (roleMeta.bg && roleMeta.color) {
-        row.getCell(7).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexArgb(roleMeta.bg) } };
-        row.getCell(7).font = { name: 'Calibri', size: 10, bold: true, color: { argb: hexArgb(roleMeta.color) } };
+        row.getCell(11).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexArgb(roleMeta.bg) } };
+        row.getCell(11).font = { name: 'Calibri', size: 10, bold: true, color: { argb: hexArgb(roleMeta.color) } };
       }
       var isAct = m.active !== false;
-      row.getCell(13).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isAct ? 'FFDCFCE7' : 'FFFEE2E2' } };
-      row.getCell(13).font = { name: 'Calibri', size: 10, bold: true, color: { argb: isAct ? 'FF166534' : 'FF991B1B' } };
+      row.getCell(17).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isAct ? 'FFDCFCE7' : 'FFFEE2E2' } };
+      row.getCell(17).font = { name: 'Calibri', size: 10, bold: true, color: { argb: isAct ? 'FF166534' : 'FF991B1B' } };
     });
 
-    ws.autoFilter = { from: 'A4', to: 'M4' };
+    ws.autoFilter = { from: 'A4', to: 'Q4' };
     autoFitColumns(ws, 11, 34);
     addFooterRow(ws, headers.length);
     await downloadWorkbook(wb, 'equipa_' + D.todayISO() + '.xlsx');
@@ -697,12 +703,16 @@
       'Data Início Internato',
       'Orientador',
       'Serviço / Hospital Origem',
-      'Notas Formação'
+      'Notas Formação',
+      'Nº Mecanográfico',
+      'Nº OM',
+      'Faculdade Origem',
+      'Nº Aluno'
     ];
     ws.addRow(headers);
     styleHeaderRow(ws, 1);
 
-    var widths = [14, 30, 32, 16, 30, 34, 20, 20, 20, 16, 12, 22, 28, 30, 34];
+    var widths = [14, 30, 32, 16, 30, 34, 20, 20, 20, 16, 12, 22, 28, 30, 34, 18, 14, 22, 16];
     widths.forEach(function (w, idx) {
       ws.getColumn(idx + 1).width = w;
     });
@@ -748,7 +758,7 @@
       ['Nome', 'Sim', 'Texto (ex.: João Silva)', 'Não precisa repetir o título no nome'],
       ['Email', 'Recomendado', 'email@dominio.pt', 'Necessário para login na Cloud e deteção de atualizações'],
       ['Sector', 'Sim', sectors.join(', '), 'Lista suspensa disponível na coluna'],
-      ['Categoria', 'Sim', categories.join(', '), 'Também aceita siglas: Esp., IFE, IFG'],
+      ['Categoria', 'Sim', categories.join(', '), 'Também aceita siglas: Esp., IFE, IFG, Aluno'],
       ['Especialidade', 'Não', 'Ex.: Medicina Interna', 'Predefinição: ' + App.CONFIG.DEFAULT_SPECIALTY],
       ['Perfil', 'Não', roles.join(', '), 'Predefinição: Membro Clássico'],
       ['Permanência Início', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
@@ -758,7 +768,11 @@
       ['Data Início Internato', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Aplicável a Internos (IFE / IFG); deixar vazio nos restantes'],
       ['Orientador', 'Não', 'Nome ou email de Especialista', 'Aplicável a Internos; deve corresponder a um Especialista da equipa'],
       ['Serviço / Hospital Origem', 'Não', 'Texto (ex.: ULS Santa Maria)', 'Aplicável a internos externos ou em mobilidade'],
-      ['Notas Formação', 'Não', 'Texto livre', 'Objetivos formativos ou observações de internato']
+      ['Notas Formação', 'Não', 'Texto livre', 'Objetivos formativos ou observações de internato'],
+      ['Nº Mecanográfico', 'Não', 'Texto / número (ex.: 12345)', 'Aplicável a Especialista, IFE e IFG'],
+      ['Nº OM', 'Não', 'Texto / número (ex.: 54321)', 'Aplicável a Especialista, IFE e IFG (Ordem dos Médicos)'],
+      ['Faculdade Origem', 'Não', 'Texto (ex.: FMUL, NMS|FCM, FMUP)', 'Aplicável à categoria Aluno (predefinição: FMUL)'],
+      ['Nº Aluno', 'Não', 'Texto / número (ex.: 20261234)', 'Aplicável à categoria Aluno']
     ];
     guideRows.forEach(function (gr, idx) {
       var row = wsInfo.addRow(gr);
@@ -830,6 +844,10 @@
         else if (key === 'orientador' || key === 'orientador de formacao' || key === 'tutor') candidate.tutor = colNumber;
         else if (key === 'servico / hospital origem' || key === 'servico/hospital origem' || key === 'servico origem' || key === 'hospital origem' || key === 'origem') candidate.originService = colNumber;
         else if (key === 'notas formacao' || key === 'notas de formacao') candidate.trainingNotes = colNumber;
+        else if (key === 'nº mecanografico' || key === 'no mecanografico' || key === 'n mecanografico' || key === 'mecanografico' || key === 'numero mecanografico') candidate.mecanografico = colNumber;
+        else if (key === 'nº om' || key === 'no om' || key === 'n om' || key === 'om' || key === 'numero om' || key === 'cedula om') candidate.omNumber = colNumber;
+        else if (key === 'faculdade origem' || key === 'faculdade de origem' || key === 'faculdade') candidate.medicalSchool = colNumber;
+        else if (key === 'nº aluno' || key === 'no aluno' || key === 'n aluno' || key === 'nº de aluno' || key === 'no de aluno' || key === 'n de aluno' || key === 'numero aluno' || key === 'numero de aluno') candidate.studentNumber = colNumber;
       });
       if (candidate.name && candidate.sector) {
         headerRowNum = r;
@@ -851,7 +869,10 @@
       sectorLookup[normalizeTextKey(s.label)] = s.id;
     });
 
-    var categoryLookup = {};
+    var categoryLookup = {
+      'aluno(a)': 'Aluno',
+      estudante: 'Aluno'
+    };
     App.CONFIG.CATEGORIES.forEach(function (c) {
       categoryLookup[normalizeTextKey(c.id)] = c.id;
       categoryLookup[normalizeTextKey(c.label)] = c.id;
@@ -911,6 +932,10 @@
       var rawTutor = colMap.tutor ? String(readCellRaw(dataRow.getCell(colMap.tutor))).trim() : '';
       var rawOrigin = colMap.originService ? String(readCellRaw(dataRow.getCell(colMap.originService))).trim() : '';
       var rawNotes = colMap.trainingNotes ? String(readCellRaw(dataRow.getCell(colMap.trainingNotes))).trim() : '';
+      var rawMec = colMap.mecanografico ? String(readCellRaw(dataRow.getCell(colMap.mecanografico))).trim() : '';
+      var rawOm = colMap.omNumber ? String(readCellRaw(dataRow.getCell(colMap.omNumber))).trim() : '';
+      var rawSchool = colMap.medicalSchool ? String(readCellRaw(dataRow.getCell(colMap.medicalSchool))).trim() : '';
+      var rawStuNum = colMap.studentNumber ? String(readCellRaw(dataRow.getCell(colMap.studentNumber))).trim() : '';
 
       var isBlank = !rawTitle && !rawName && !rawEmail && !rawSector && !rawCategory;
       if (isBlank) continue;
@@ -1017,6 +1042,14 @@
         originService: colMap.originService ? rawOrigin : undefined,
         hasTrainingNotes: !!colMap.trainingNotes,
         trainingNotes: colMap.trainingNotes ? rawNotes : undefined,
+        hasMecanografico: !!colMap.mecanografico,
+        mecanografico: colMap.mecanografico ? (App.isMedicalCategory(category) ? rawMec : '') : undefined,
+        hasOmNumber: !!colMap.omNumber,
+        omNumber: colMap.omNumber ? (App.isMedicalCategory(category) ? rawOm : '') : undefined,
+        hasMedicalSchool: !!colMap.medicalSchool,
+        medicalSchool: colMap.medicalSchool ? (App.isStudentCategory(category) ? (rawSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '') : undefined,
+        hasStudentNumber: !!colMap.studentNumber,
+        studentNumber: colMap.studentNumber ? (App.isStudentCategory(category) ? rawStuNum : '') : undefined,
         active: isActive
       });
     }
@@ -1036,7 +1069,7 @@
     var evalList = Array.isArray(evaluations) ? evaluations : [];
 
     var ws1 = wb.addWorksheet('Internos', { views: [{ state: 'frozen', ySplit: 4 }] });
-    var h1 = ['Nome', 'Email', 'Tipologia', 'Data Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
+    var h1 = ['Nome', 'Email', 'Nº Mecanográfico', 'Nº OM', 'Tipologia', 'Data Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
     setupSheetHeader(ws1, 'Lista de Internos (' + interns.length + ')', filtersSummary || 'IFE / IFG', h1.length);
     ws1.addRow(h1);
     styleHeaderRow(ws1, 4);
@@ -1047,6 +1080,8 @@
       var row = ws1.addRow([
         App.formatMemberName(m),
         m.email || '',
+        m.mecanografico || '',
+        m.omNumber || '',
         m.category,
         m.internStartDate ? D.formatDatePT(m.internStartDate) : '',
         m.sector,
@@ -1059,10 +1094,10 @@
         vac.quota,
         m.trainingNotes || ''
       ]);
-      styleDataRow(row, idx % 2 === 1, [11, 12]);
-      row.getCell(11).numFmt = '0.0';
+      styleDataRow(row, idx % 2 === 1, [13, 14]);
+      row.getCell(13).numFmt = '0.0';
     });
-    ws1.autoFilter = { from: 'A4', to: 'M4' };
+    ws1.autoFilter = { from: 'A4', to: 'O4' };
     autoFitColumns(ws1, 12, 34);
     addFooterRow(ws1, h1.length);
 

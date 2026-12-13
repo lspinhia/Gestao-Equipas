@@ -65,10 +65,18 @@
         }
       }
     }
+    var isMedical = App.isMedicalCategory ? App.isMedicalCategory(m.category) : false;
+    var isStudent = App.isStudentCategory ? App.isStudentCategory(m.category) : m.category === 'Aluno';
+    var defaultSchool = (App.CONFIG && App.CONFIG.DEFAULT_MEDICAL_SCHOOL) || 'FMUL';
+    var rawSchool = m.medicalSchool != null ? String(m.medicalSchool).trim() : '';
     return Object.assign({}, m, {
       title: title,
       name: name,
       specialty: m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+      mecanografico: isMedical && m.mecanografico != null ? String(m.mecanografico).trim() : '',
+      omNumber: isMedical && m.omNumber != null ? String(m.omNumber).trim() : '',
+      medicalSchool: isStudent ? (rawSchool || defaultSchool) : '',
+      studentNumber: isStudent && m.studentNumber != null ? String(m.studentNumber).trim() : '',
       stayStartDate: m.stayStartDate || null,
       stayEndDate: m.stayEndDate || null,
       internYear: m.internYear || '',
@@ -538,6 +546,10 @@
       sector: payload.sector,
       category: payload.category,
       specialty: payload.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+      mecanografico: payload.mecanografico !== undefined ? String(payload.mecanografico || '').trim() : (prev ? (prev.mecanografico || '') : ''),
+      omNumber: payload.omNumber !== undefined ? String(payload.omNumber || '').trim() : (prev ? (prev.omNumber || '') : ''),
+      medicalSchool: payload.medicalSchool !== undefined ? String(payload.medicalSchool || '').trim() : (prev ? (prev.medicalSchool || '') : ''),
+      studentNumber: payload.studentNumber !== undefined ? String(payload.studentNumber || '').trim() : (prev ? (prev.studentNumber || '') : ''),
       role: payload.role || 'membro',
       vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
       stayStartDate: stayStart || null,
@@ -968,6 +980,10 @@
         sector: payload.sector,
         category: payload.category,
         specialty: payload.specialty || App.CONFIG.DEFAULT_SPECIALTY,
+        mecanografico: payload.hasMecanografico ? String(payload.mecanografico || '').trim() : (existing ? (existing.mecanografico || '') : ''),
+        omNumber: payload.hasOmNumber ? String(payload.omNumber || '').trim() : (existing ? (existing.omNumber || '') : ''),
+        medicalSchool: payload.hasMedicalSchool ? String(payload.medicalSchool || '').trim() : (existing ? (existing.medicalSchool || '') : ''),
+        studentNumber: payload.hasStudentNumber ? String(payload.studentNumber || '').trim() : (existing ? (existing.studentNumber || '') : ''),
         role: payload.role || 'membro',
         vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
         stayStartDate: stayStart || null,

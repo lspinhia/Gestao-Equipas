@@ -14,8 +14,12 @@ create table if not exists public.members (
   name text not null,
   email text unique,
   sector text not null check (sector in ('1-D', '2-A', '2-C', 'UCIMI', 'Coordenação')),
-  category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro')),
+  category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Aluno', 'Outro')),
   specialty text not null default 'Medicina Interna',
+  mecanografico text not null default '',
+  om_number text not null default '',
+  medical_school text not null default '',
+  student_number text not null default '',
   role text not null default 'membro' check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta')),
   vacation_quota numeric(4,1) not null default 22,
   stay_start_date date,
@@ -40,6 +44,31 @@ alter table public.members add column if not exists intern_start_date date;
 alter table public.members add column if not exists tutor_id text references public.members(id) on delete set null;
 alter table public.members add column if not exists origin_service text not null default '';
 alter table public.members add column if not exists training_notes text not null default '';
+alter table public.members add column if not exists mecanografico text not null default '';
+alter table public.members add column if not exists om_number text not null default '';
+alter table public.members add column if not exists medical_school text not null default '';
+alter table public.members add column if not exists student_number text not null default '';
+
+do $$
+declare
+  v_con text;
+begin
+  select c.conname into v_con
+  from pg_constraint c
+  where c.conrelid = 'public.members'::regclass
+    and c.contype = 'c'
+    and pg_get_constraintdef(c.oid) ilike '%Especialista%'
+    and pg_get_constraintdef(c.oid) ilike '%Outro%';
+  if v_con is not null then
+    execute format('alter table public.members drop constraint %I', v_con);
+  end if;
+  alter table public.members
+    add constraint members_category_check
+    check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Aluno', 'Outro'));
+exception when duplicate_object then
+  null;
+end
+$$;
 
 do $$
 declare
@@ -79,10 +108,31 @@ create table if not exists public.absences (
 create table if not exists public.coverage_rules (
   id text primary key default gen_random_uuid()::text,
   sector text not null check (sector in ('1-D', '2-A', '2-C', 'UCIMI', 'Coordenação')),
-  category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro', 'TOTAL')),
+  category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Aluno', 'Outro', 'TOTAL')),
   min_present integer not null default 0 check (min_present >= 0),
   unique (sector, category)
 );
+
+do $$
+declare
+  v_con text;
+begin
+  select c.conname into v_con
+  from pg_constraint c
+  where c.conrelid = 'public.coverage_rules'::regclass
+    and c.contype = 'c'
+    and pg_get_constraintdef(c.oid) ilike '%Especialista%'
+    and pg_get_constraintdef(c.oid) ilike '%TOTAL%';
+  if v_con is not null then
+    execute format('alter table public.coverage_rules drop constraint %I', v_con);
+  end if;
+  alter table public.coverage_rules
+    add constraint coverage_rules_category_check
+    check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Aluno', 'Outro', 'TOTAL'));
+exception when duplicate_object then
+  null;
+end
+$$;
 
 create table if not exists public.app_settings (
   id integer primary key default 1 check (id = 1),

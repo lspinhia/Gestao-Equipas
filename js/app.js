@@ -405,7 +405,7 @@
     var members = App.Store && App.Store.getActiveMembers ? App.Store.getActiveMembers() : [];
     members.filter(function (m) {
       if (!qLow) return true;
-      var hay = (App.formatMemberName(m) + ' ' + m.sector + ' ' + m.category + ' ' + (m.email || '')).toLowerCase();
+      var hay = (App.formatMemberName(m) + ' ' + m.sector + ' ' + m.category + ' ' + (m.email || '') + ' ' + (m.mecanografico || '') + ' ' + (m.omNumber || '') + ' ' + (m.medicalSchool || '') + ' ' + (m.studentNumber || '')).toLowerCase();
       return hay.indexOf(qLow) >= 0;
     }).slice(0, qLow ? 8 : 4).forEach(function (m) {
       items.push({

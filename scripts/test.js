@@ -534,6 +534,7 @@ function testNoNativeDialogsAndGenerateChecksums() {
 function testAboutDownloadButtons() {
   const { sandbox } = createAppSandbox();
   const App = sandbox.App;
+  App.Cloud.loadSavedConfig = function () { return null; };
   App.Store.init();
   const aboutHtml = App.Views.About.render();
   const ver = App.CONFIG.APP_VERSION;
@@ -612,6 +613,201 @@ function testArchivePreviousDist() {
   }
 }
 
+async function testStudentCategoryAndMemberIds() {
+  const { sandbox } = createAppSandbox();
+  const App = sandbox.App;
+  App.Cloud.loadSavedConfig = function () { return null; };
+  App.UI = {
+    getTheme: function () { return 'light'; },
+    getPalette: function () { return 'teal'; },
+    getFont: function () { return 'system'; }
+  };
+  App.Store.init();
+
+  assert(App.CONFIG.CATEGORIES.some(function (c) { return c.id === 'Aluno'; }), 'Aluno category must exist in CONFIG.CATEGORIES');
+  assert.strictEqual(App.CONFIG.DEFAULT_MEDICAL_SCHOOL, 'FMUL', 'Default medical school must be FMUL');
+
+  await App.Store.saveMember({
+    id: 'coord-1',
+    title: 'Dr.',
+    name: 'João Especialista',
+    email: 'joao@hosp.pt',
+    sector: '1-D',
+    category: 'Especialista',
+    role: 'coordenador',
+    mecanografico: '11223',
+    omNumber: '55443',
+    medicalSchool: 'FMUL',
+    studentNumber: '99999',
+    vacationQuota: 22
+  });
+  await App.Store.saveMember({
+    id: 'ife-1',
+    title: 'Dr.ª',
+    name: 'Maria Interna',
+    email: 'maria@hosp.pt',
+    sector: '1-D',
+    category: 'Interno Formação Específica',
+    role: 'membro',
+    mecanografico: '33445',
+    omNumber: '66778',
+    vacationQuota: 22
+  });
+  await App.Store.saveMember({
+    id: 'ifg-1',
+    title: 'Dr.',
+    name: 'Pedro IFG',
+    email: 'pedro@hosp.pt',
+    sector: '2-A',
+    category: 'Interno Formação Geral',
+    role: 'membro',
+    mecanografico: '44556',
+    omNumber: '77889',
+    vacationQuota: 22
+  });
+  await App.Store.saveMember({
+    id: 'stu-1',
+    title: 'Aluno(a)',
+    name: 'Beatriz Estudante',
+    email: 'beatriz@edu.pt',
+    sector: '1-D',
+    category: 'Aluno',
+    specialty: 'Não aplicável / Outra',
+    role: 'consulta',
+    mecanografico: '98765',
+    omNumber: '87654',
+    studentNumber: '20260042',
+    vacationQuota: 0
+  });
+  App.Store.setDemoUser('coord-1');
+
+  const esp = App.Store.getMemberById('coord-1');
+  assert.strictEqual(esp.mecanografico, '11223', 'Especialista should persist mecanografico');
+  assert.strictEqual(esp.omNumber, '55443', 'Especialista should persist omNumber');
+  assert.strictEqual(esp.medicalSchool, '', 'Especialista should clear student school');
+  assert.strictEqual(esp.studentNumber, '', 'Especialista should clear student number');
+
+  const stu = App.Store.getMemberById('stu-1');
+  assert.strictEqual(stu.medicalSchool, 'FMUL', 'Aluno without explicit school should default to FMUL');
+  assert.strictEqual(stu.studentNumber, '20260042', 'Aluno should persist studentNumber');
+  assert.strictEqual(stu.mecanografico, '', 'Aluno should clear mecanografico');
+  assert.strictEqual(stu.omNumber, '', 'Aluno should clear omNumber');
+
+  const snap = App.Store.getDaySnapshot('2026-07-15');
+  assert.strictEqual(snap.categoryTotals['Aluno'].total, 1, 'Day snapshot should count Aluno category');
+  const analytics = App.Store.computeAnalytics('2026-07-01', '2026-07-31');
+  assert(analytics.byCategory.some(function (c) { return c.category === 'Aluno' && c.membersCount === 1; }), 'Analytics should include Aluno category');
+
+  const settingsHtml = App.Views.Settings.render();
+  assert(settingsHtml.indexOf('data-rule-cat="Aluno"') >= 0, 'Settings coverage matrix should include Aluno column');
+
+  const teamHtml = App.Views.Team.render();
+  assert(teamHtml.indexOf('11223') >= 0 && teamHtml.indexOf('55443') >= 0, 'Team table should show Mec. and OM numbers');
+  assert(teamHtml.indexOf('FMUL') >= 0 && teamHtml.indexOf('20260042') >= 0, 'Team table should show FMUL and student number');
+
+  // Real ExcelJS round-trip test in single Node realm (avoids vm cross-realm Array mismatch with exceljs.min.js)
+  const xlsxRoundTripScript = `
+    const path = require('path');
+    const assert = require('assert');
+    const root = process.cwd();
+    global.window = global;
+    global.self = global;
+    global.ExcelJS = require(path.join(root, 'vendor/exceljs.min.js'));
+    require(path.join(root, 'js/config.js'));
+    require(path.join(root, 'js/holidays.js'));
+    require(path.join(root, 'js/xlsx-export.js'));
+    (async () => {
+      const tplWb = App.XlsxExport.buildTeamTemplateWorkbook();
+      const wsEq = tplWb.getWorksheet('Equipa');
+      const hdrs = wsEq.getRow(1).values.slice(1);
+      assert(hdrs.indexOf('Nº Mecanográfico') >= 0 && hdrs.indexOf('Nº OM') >= 0 && hdrs.indexOf('Faculdade Origem') >= 0 && hdrs.indexOf('Nº Aluno') >= 0, 'Template headers must include new identification columns');
+      wsEq.addRow(['Dr.', 'Carlos Novo', 'carlos@hosp.pt', '2-A', 'Especialista', 'Medicina Interna', 'Membro Clássico', '', '', 22, 'Ativo', '', '', '', '', '99881', '61234', '', '']);
+      wsEq.addRow(['Aluno(a)', 'Rita Nova', 'rita@edu.pt', '2-A', 'Aluno', 'Não aplicável / Outra', 'Consulta', '', '', 0, 'Ativo', '', '', '', '', '', '', '', '20269911']);
+      const tplBuf = await tplWb.xlsx.writeBuffer();
+      const parsedNew = await App.XlsxExport.parseTeamXLSX(tplBuf);
+
+      const legacyWb = new global.ExcelJS.Workbook();
+      const legacyWs = legacyWb.addWorksheet('Equipa');
+      legacyWs.addRow(['Título', 'Nome', 'Email', 'Sector', 'Categoria', 'Especialidade', 'Perfil', 'Estado']);
+      legacyWs.addRow(['Dr.', 'João Especialista', 'joao@hosp.pt', '1-D', 'Especialista', 'Medicina Interna', 'Coordenador', 'Ativo']);
+      const legacyBuf = await legacyWb.xlsx.writeBuffer();
+      const parsedLegacy = await App.XlsxExport.parseTeamXLSX(legacyBuf);
+
+      process.stdout.write(JSON.stringify({ parsedNew, parsedLegacy }));
+    })().catch((e) => { console.error(e); process.exit(1); });
+  `;
+  const roundTripOut = execFileSync(process.execPath, ['-e', xlsxRoundTripScript], { cwd: rootDir, encoding: 'utf8' });
+  const { parsedNew, parsedLegacy } = JSON.parse(roundTripOut);
+
+  assert.strictEqual(parsedNew.errors.length, 0, 'Template import should succeed without errors: ' + JSON.stringify(parsedNew.errors));
+  assert.strictEqual(parsedNew.valid.length, 2, 'Should parse 2 members');
+  assert.strictEqual(parsedNew.valid[0].mecanografico, '99881');
+  assert.strictEqual(parsedNew.valid[0].omNumber, '61234');
+  assert.strictEqual(parsedNew.valid[1].category, 'Aluno');
+  assert.strictEqual(parsedNew.valid[1].medicalSchool, 'FMUL', 'Blank school on imported Aluno must default to FMUL');
+  assert.strictEqual(parsedNew.valid[1].studentNumber, '20269911');
+
+  await App.Store.importTeamMembers(parsedNew.valid);
+  const importedStu = App.Store.getState().members.find(function (m) { return m.email === 'rita@edu.pt'; });
+  assert(importedStu && importedStu.medicalSchool === 'FMUL' && importedStu.studentNumber === '20269911');
+
+  assert.strictEqual(parsedLegacy.errors.length, 0);
+  // Pre-seed id match just like store importTeamMembers expects
+  parsedLegacy.valid[0].id = 'coord-1';
+  await App.Store.importTeamMembers(parsedLegacy.valid);
+  const espAfterLegacy = App.Store.getMemberById('coord-1');
+  assert.strictEqual(espAfterLegacy.mecanografico, '11223', 'Legacy XLSX import without ID columns must preserve mecanografico');
+  assert.strictEqual(espAfterLegacy.omNumber, '55443', 'Legacy XLSX import without ID columns must preserve omNumber');
+
+  // Run Team/Interns XLSX + PDF + Daily PDF exports cleanly
+  sandbox.ExcelJS = {
+    Workbook: function () {
+      this.addWorksheet = function (name) {
+        const rows = [];
+        return {
+          name: name,
+          addRow: function (vals) {
+            const cells = (vals || []).map(function (v) { return { value: v, font: {}, fill: {}, border: {}, alignment: {}, numFmt: '' }; });
+            const r = {
+              number: rows.length + 1,
+              height: 19,
+              getCell: function (idx) { while (cells.length < idx) cells.push({ value: '', font: {}, fill: {}, border: {}, alignment: {}, numFmt: '' }); return cells[idx - 1]; },
+              eachCell: function (_o, fn) { const cb = typeof _o === 'function' ? _o : fn; cells.forEach(function (c, i) { cb(c, i + 1); }); }
+            };
+            rows.push(r);
+            return r;
+          },
+          getRow: function (n) { return rows[n - 1] || this.addRow([]); },
+          getColumn: function () { return { width: 10, eachCell: function () {} }; },
+          mergeCells: function () {},
+          columns: []
+        };
+      };
+      this.xlsx = { writeBuffer: async function () { return new ArrayBuffer(16); } };
+    }
+  };
+  sandbox.Blob = function (parts) { this.parts = parts; };
+  sandbox.URL = { createObjectURL: function () { return 'blob:test'; }, revokeObjectURL: function () {} };
+  sandbox.document.body = { appendChild: function () {}, removeChild: function () {} };
+  sandbox.document.createElement = function () { return { href: '', download: '', click: function () {}, style: {}, setAttribute: function () {} }; };
+
+  const teamMembers = App.Views.Team.getFilteredTeamMembers();
+  await App.XlsxExport.exportTeamXLSX(teamMembers, 'Todos', 2026);
+  const internsOnly = App.Store.getInterns();
+  await App.XlsxExport.exportInternsXLSX(internsOnly, [], [], 'Todos', 2026);
+
+  const savedPdfs = [];
+  const JsPdfCtor = (sandbox.jspdf && sandbox.jspdf.jsPDF) || sandbox.jsPDF;
+  JsPdfCtor.API.save = function (filename) {
+    savedPdfs.push({ filename: filename, bytes: this.output('arraybuffer').byteLength });
+  };
+  App.PdfExport.exportTeamPDF(teamMembers, 'Todos', 2026);
+  App.PdfExport.exportInternsPDF(internsOnly, [], [], 'Todos', 2026);
+  App.PdfExport.exportDailyPDF('2026-07-15', {});
+  assert.strictEqual(savedPdfs.length, 3, 'Should generate Team, Interns, and Daily PDFs without errors');
+  savedPdfs.forEach(function (p) { assert(p.bytes > 1000, 'PDF should be non-empty: ' + p.filename); });
+}
+
 const tests = [
   ['Version sync across config, desktop, and sw', testVersionSync],
   ['Portuguese holidays and working-day calculations', testHolidaysAndWorkingDays],
@@ -623,7 +819,8 @@ const tests = [
   ['About view Windows download buttons', testAboutDownloadButtons],
   ['Update banner direct links and semver comparison', testUpdateBannerAndSemver],
   ['Previous-version desktop executable archiving', testArchivePreviousDist],
-  ['No native confirm/prompt dialogs and SHA256SUMS generator', testNoNativeDialogsAndGenerateChecksums]
+  ['No native confirm/prompt dialogs and SHA256SUMS generator', testNoNativeDialogsAndGenerateChecksums],
+  ['Aluno category (FMUL default + student no.) and Mec./OM IDs across app, XLSX & PDF', testStudentCategoryAndMemberIds]
 ];
 
 (async function runAll() {

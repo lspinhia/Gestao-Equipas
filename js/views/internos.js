@@ -290,9 +290,11 @@
         }
       }
 
+      var idSummary = App.formatMemberIdentification ? App.formatMemberIdentification(m) : '';
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
-        '<td>' + App.renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
+        '<td>' + App.renderMemberLink(m) + '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small>' +
+        (idSummary ? '<br><small style="color:var(--text-muted);">' + App.escapeHtml(idSummary) + '</small>' : '') + '</td>' +
         '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.short) + '</span><br><small style="color:var(--text-light);">Início: ' + App.escapeHtml(startLabel) + '</small></td>' +
         '<td><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">' + App.escapeHtml(sMeta.label) + '</span><br><small style="color:var(--text-light);">' + App.escapeHtml(stayLabel) + '</small></td>' +
         '<td>' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + (m.originService ? '<br><small style="color:var(--text-light);">Origem: ' + App.escapeHtml(m.originService) + '</small>' : '') + '</td>' +
@@ -995,13 +997,15 @@
       expCsv.addEventListener('click', function () {
         var year = D.parseISO(D.todayISO()).getFullYear();
         var list = getFilteredInterns(ui.filters);
-        var headers = ['Nome', 'Email', 'Tipologia', 'Data Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
+        var headers = ['Nome', 'Email', 'Nº Mecanográfico', 'Nº OM', 'Tipologia', 'Data Início Internato', 'Sector', 'Especialidade', 'Origem', 'Orientador', 'Permanência Início', 'Permanência Fim', 'Férias Gozadas', 'Plafond', 'Notas Formação'];
         var rows = list.map(function (m) {
           var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
           var vac = App.Store.getMemberVacationBalance(m.id, year);
           return [
             App.formatMemberName(m),
             m.email || '',
+            m.mecanografico || '',
+            m.omNumber || '',
             m.category,
             m.internStartDate ? D.formatDatePT(m.internStartDate) : '',
             m.sector,

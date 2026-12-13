@@ -292,12 +292,24 @@
       if (m.stayStartDate || m.stayEndDate) {
         stayLabel = (m.stayStartDate ? D.formatDatePT(m.stayStartDate) : '…') + ' a ' + (m.stayEndDate ? D.formatDatePT(m.stayEndDate) : '…');
       }
+      var idHtml = '<span style="color:var(--text-light);">—</span>';
+      if (App.isMedicalCategory(m.category)) {
+        var medLines = [];
+        if (m.mecanografico) medLines.push('<small>Mec.: <strong>' + App.escapeHtml(m.mecanografico) + '</strong></small>');
+        if (m.omNumber) medLines.push('<small>OM: <strong>' + App.escapeHtml(m.omNumber) + '</strong></small>');
+        if (medLines.length) idHtml = medLines.join('<br>');
+      } else if (App.isStudentCategory(m.category)) {
+        var schoolTxt = (m.medicalSchool || '').trim() || App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
+        idHtml = '<strong>' + App.escapeHtml(schoolTxt) + '</strong>' +
+          (m.studentNumber ? '<br><small style="color:var(--text-light);">Nº ' + App.escapeHtml(m.studentNumber) + '</small>' : '');
+      }
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
         '<td>' + App.renderMemberLink(m) +
         '<br><small style="color:var(--text-light);">' + App.escapeHtml(m.email || 'Sem email') + '</small></td>' +
         '<td><span class="badge" style="background:' + sMeta.bg + ';color:' + sMeta.color + ';">' + App.escapeHtml(sMeta.label) + '</span></td>' +
         '<td><span class="badge" style="background:' + cMeta.bg + ';color:' + cMeta.color + ';">' + App.escapeHtml(cMeta.label) + '</span></td>' +
+        '<td>' + idHtml + '</td>' +
         '<td>' + App.escapeHtml(m.specialty || App.CONFIG.DEFAULT_SPECIALTY) + '</td>' +
         '<td>' + App.escapeHtml(stayLabel) + '</td>' +
         '<td><span class="badge ' + App.escapeHtml(roleCls) + '">' + App.escapeHtml(roleMeta.label) + '</span></td>' +
@@ -339,8 +351,8 @@
       '      <select class="input-select" id="team-status-flt" aria-label="Filtrar por estado">' + statusOpts + '</select>' +
       '      <button type="button" class="btn btn-ghost btn-sm" id="team-flt-reset">Limpar</button>' +
       '    </div>' +
-      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome / Email</th><th><span class="tip-label" data-tooltip="Unidade ou equipa de alocação (ex.: 1-D, 2-A, 2-C, UCIMI, Coordenação).">Sector</span></th><th><span class="tip-label" data-tooltip="Categoria profissional utilizada nos mapas de cobertura mínima.">Categoria</span></th><th><span class="tip-label" data-tooltip="Especialidade clínica ou área funcional do elemento.">Especialidade</span></th><th><span class="tip-label" data-tooltip="Datas de colocação na equipa. Elementos permanentes não têm limite de datas.">Permanência</span></th><th><span class="tip-label" data-tooltip="Nível de permissões: Coordenador, Gestor de Sector, Membro Plus, Membro Clássico ou Consulta.">Perfil de Acesso</span></th><th class="num"><span class="tip-label" data-tooltip="Dias úteis de férias aprovados vs. plafond anual configurado para o elemento.">Férias (' + year + ')</span></th><th>Estado</th>' + (canManage ? '<th>Ações</th>' : '') + '</tr></thead><tbody>' +
-      (rows || '<tr><td colspan="' + (canManage ? 9 : 8) + '" class="empty-state">Sem membros para os filtros selecionados.</td></tr>') +
+      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Nome / Email</th><th><span class="tip-label" data-tooltip="Unidade ou equipa de alocação (ex.: 1-D, 2-A, 2-C, UCIMI, Coordenação).">Sector</span></th><th><span class="tip-label" data-tooltip="Categoria profissional utilizada nos mapas de cobertura mínima.">Categoria</span></th><th><span class="tip-label" data-tooltip="Médicos: Nº Mecanográfico e Nº OM. Alunos: Faculdade de Origem (predefinição FMUL) e Nº de Aluno.">Identificação</span></th><th><span class="tip-label" data-tooltip="Especialidade clínica ou área funcional do elemento.">Especialidade</span></th><th><span class="tip-label" data-tooltip="Datas de colocação na equipa. Elementos permanentes não têm limite de datas.">Permanência</span></th><th><span class="tip-label" data-tooltip="Nível de permissões: Coordenador, Gestor de Sector, Membro Plus, Membro Clássico ou Consulta.">Perfil de Acesso</span></th><th class="num"><span class="tip-label" data-tooltip="Dias úteis de férias aprovados vs. plafond anual configurado para o elemento.">Férias (' + year + ')</span></th><th>Estado</th>' + (canManage ? '<th>Ações</th>' : '') + '</tr></thead><tbody>' +
+      (rows || '<tr><td colspan="' + (canManage ? 10 : 9) + '" class="empty-state">Sem membros para os filtros selecionados.</td></tr>') +
       '    </tbody></table></div>' +
       '  </div>' +
       '</div>'
@@ -354,7 +366,7 @@
     var cloudCfg = App.Cloud.loadSavedConfig() || { url: '', anonKey: '' };
 
     // Regras de cobertura mínima
-    var ruleColumns = ['Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro', 'TOTAL'];
+    var ruleColumns = App.CONFIG.CATEGORIES.map(function (c) { return c.id; }).concat(['TOTAL']);
     var ruleHeaders = ruleColumns.map(function (c) {
       var lbl = c === 'TOTAL' ? 'Mín. Total' : App.getCategoryMeta(c).short;
       var tip = c === 'TOTAL'
@@ -834,16 +846,22 @@
       expCsv.addEventListener('click', function () {
         var year = D.parseISO(D.todayISO()).getFullYear();
         var members = getFilteredTeamMembers(teamFilters);
-        var headers = ['Título', 'Nome', 'Email', 'Sector', 'Categoria', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas', 'Disponíveis', 'Estado'];
+        var headers = ['Título', 'Nome', 'Email', 'Sector', 'Categoria', 'Nº Mecanográfico', 'Nº OM', 'Faculdade Origem', 'Nº Aluno', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas', 'Disponíveis', 'Estado'];
         var rows = members.map(function (m) {
           var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
           var vac = App.Store.getMemberVacationBalance(m.id, year);
+          var isMed = App.isMedicalCategory(m.category);
+          var isStu = App.isStudentCategory(m.category);
           return [
             m.title || '',
             App.formatMemberName(m),
             m.email || '',
             m.sector,
             m.category,
+            isMed ? (m.mecanografico || '') : '',
+            isMed ? (m.omNumber || '') : '',
+            isStu ? (m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '',
+            isStu ? (m.studentNumber || '') : '',
             m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
             roleMeta.label,
             m.stayStartDate ? D.formatDatePT(m.stayStartDate) : 'Permanente',

@@ -5,7 +5,7 @@
 
   App.CONFIG = {
     APP_NAME: 'Gestão de Pessoas',
-    APP_VERSION: '1.3.0',
+    APP_VERSION: '1.4.0',
     GITHUB_REPO: 'lspinhia/Gestao-Equipas',
     AUTHOR: 'Luís Santos Pinheiro',
     COPYRIGHT_YEAR: 2026,
@@ -20,6 +20,9 @@
     FONT_KEY: 'gestao_pessoas_font_v1',
     CALENDAR_PREFS_KEY: 'gestao_pessoas_cal_prefs_v1',
     DEFAULT_SPECIALTY: 'Medicina Interna',
+    DEFAULT_MEDICAL_SCHOOL: 'FMUL',
+    MEDICAL_SCHOOLS: ['FMUL', 'NMS|FCM', 'FMUP', 'ICBAS', 'FMUC', 'EM-UMinho', 'FCS-UBI', 'FMC-UAlg', 'FM-UCP'],
+    MEDICAL_CATEGORIES: ['Especialista', 'Interno Formação Específica', 'Interno Formação Geral'],
 
     COLOR_THEMES: [
       { id: 'teal', label: 'Verde-Água Clínico', description: 'Tema principal hospitalar', swatchPrimary: '#0f766e', swatchSidebar: '#0f172a', swatchAccent: '#0284c7' },
@@ -164,6 +167,7 @@
       { id: 'Especialista', label: 'Especialista', short: 'Esp.', color: '#0f766e', bg: '#ccfbf1' },
       { id: 'Interno Formação Específica', label: 'Interno Formação Específica', short: 'IFE', color: '#0284c7', bg: '#e0f2fe' },
       { id: 'Interno Formação Geral', label: 'Interno Formação Geral', short: 'IFG', color: '#7c3aed', bg: '#ede9fe' },
+      { id: 'Aluno', label: 'Aluno', short: 'Aluno', color: '#d97706', bg: '#fef3c7' },
       { id: 'Outro', label: 'Outro', short: 'Outro', color: '#475569', bg: '#f1f5f9' }
     ],
 
@@ -249,6 +253,32 @@
     if (!member || member.category !== 'Interno Formação Específica') return false;
     var spec = member.specialty || App.CONFIG.DEFAULT_SPECIALTY;
     return spec === 'Medicina Interna';
+  };
+
+  App.isMedicalCategory = function (cat) {
+    return (App.CONFIG.MEDICAL_CATEGORIES || []).indexOf(cat) >= 0;
+  };
+
+  App.isStudentCategory = function (cat) {
+    return cat === 'Aluno';
+  };
+
+  App.formatMemberIdentification = function (member) {
+    if (!member) return '';
+    if (App.isMedicalCategory(member.category)) {
+      var medParts = [];
+      if (member.mecanografico) medParts.push('Mec.: ' + String(member.mecanografico).trim());
+      if (member.omNumber) medParts.push('OM: ' + String(member.omNumber).trim());
+      return medParts.join(' · ');
+    }
+    if (App.isStudentCategory(member.category)) {
+      var stuParts = [];
+      var school = (member.medicalSchool || '').trim() || App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
+      if (school) stuParts.push(school);
+      if (member.studentNumber) stuParts.push('Nº ' + String(member.studentNumber).trim());
+      return stuParts.join(' · ');
+    }
+    return '';
   };
 
   App.formatScorePT = function (score) {

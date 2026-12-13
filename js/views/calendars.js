@@ -1024,7 +1024,7 @@
       banners.push('<div class="banner banner-danger"><div><strong>⚠ Alertas de Cobertura Mínima neste dia:</strong><ul style="margin:6px 0 0 18px;padding:0;">' + alertItems + '</ul></div></div>');
     }
 
-    // 4 KPIs por Categoria
+    // KPIs por Categoria
     var kpiCards = App.CONFIG.CATEGORIES.map(function (cat) {
       var b = snap.categoryTotals[cat.id];
       var pct = b.total > 0 ? Math.round((b.presentFTE / b.total) * 100) : 100;
@@ -1117,7 +1117,7 @@
       '  </div>' +
       renderActiveFiltersChipsOnly() +
       banners.join('') +
-      '<div class="grid-4">' + kpiCards + '</div>' +
+      '<div class="grid-5">' + kpiCards + '</div>' +
       '<div class="grid-2">' +
       '  <div class="card"><div class="card-header"><h3 class="card-title" style="color:var(--success);">Presentes por Categoria</h3><span class="badge" style="background:var(--success-soft);color:var(--banner-success-text);" data-tooltip="FTE (Full-Time Equivalent): dia completo = 1,0; meio-dia (Manhã/Tarde) = 0,5.">' + D.formatNumberPT(snap.totals.presentFTE) + ' FTE (' + snap.totals.presenceRate + '%)</span></div><div class="day-list-card">' + presentBlocks + '</div></div>' +
       '  <div class="card"><div class="card-header"><h3 class="card-title" style="color:var(--danger);">Ausentes por Categoria</h3><span class="badge" style="background:var(--danger-soft);color:var(--banner-danger-text);">' + (snap.totals.absentFull + snap.totals.partial) + ' pessoa(s)</span></div><div class="day-list-card">' + absentBlocks + '</div></div>' +
