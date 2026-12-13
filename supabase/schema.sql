@@ -20,7 +20,8 @@ create table if not exists public.members (
   om_number text not null default '',
   medical_school text not null default '',
   student_number text not null default '',
-  role text not null default 'membro' check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta')),
+  curricular_year text not null default '',
+  role text not null default 'membro' check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta', 'sem_acesso')),
   vacation_quota numeric(4,1) not null default 22,
   stay_start_date date,
   stay_end_date date check (stay_end_date is null or stay_start_date is null or stay_end_date >= stay_start_date),
@@ -48,6 +49,7 @@ alter table public.members add column if not exists mecanografico text not null 
 alter table public.members add column if not exists om_number text not null default '';
 alter table public.members add column if not exists medical_school text not null default '';
 alter table public.members add column if not exists student_number text not null default '';
+alter table public.members add column if not exists curricular_year text not null default '';
 
 do $$
 declare
@@ -85,7 +87,7 @@ begin
   end if;
   alter table public.members
     add constraint members_role_check
-    check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta'));
+    check (role in ('coordenador', 'gestor_sector', 'membro_plus', 'membro', 'consulta', 'sem_acesso'));
 exception when duplicate_object then
   null;
 end
@@ -108,10 +110,12 @@ create table if not exists public.absences (
 create table if not exists public.coverage_rules (
   id text primary key default gen_random_uuid()::text,
   sector text not null check (sector in ('1-D', '2-A', '2-C', 'UCIMI', 'Coordenação')),
-  category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Aluno', 'Outro', 'TOTAL')),
+  category text not null check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro', 'TOTAL')),
   min_present integer not null default 0 check (min_present >= 0),
   unique (sector, category)
 );
+
+delete from public.coverage_rules where category = 'Aluno';
 
 do $$
 declare
@@ -128,7 +132,7 @@ begin
   end if;
   alter table public.coverage_rules
     add constraint coverage_rules_category_check
-    check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Aluno', 'Outro', 'TOTAL'));
+    check (category in ('Especialista', 'Interno Formação Específica', 'Interno Formação Geral', 'Outro', 'TOTAL'));
 exception when duplicate_object then
   null;
 end
@@ -171,7 +175,18 @@ create table if not exists public.intern_evaluations (
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.audit_logs (
+create table if not exists public.student_evaluations (
+  id text primary key default gen_random_uuid()::text,
+  member_id text not null references public.members(id) on delete cascade,
+  subject text not null default '',
+  evaluation_date date not null,
+  jury_member_1 text not null default '',
+  jury_member_2 text not null default '',
+  jury_member_3 text not null default '',
+  score numeric(4,1) check (score is null or (score >= 0.0 and score <= 20.0)),
+  notes text not null default '',
+  created_at timestamptz not null default now()
+);
   id text primary key default gen_random_uuid()::text,
   created_at timestamptz not null default now(),
   actor_id text references public.members(id) on delete set null,
@@ -195,6 +210,8 @@ create index if not exists idx_intern_rotations_absence on public.intern_rotatio
 create index if not exists idx_intern_evaluations_member on public.intern_evaluations (member_id);
 create index if not exists idx_intern_evaluations_date on public.intern_evaluations (evaluation_date);
 create index if not exists idx_intern_evaluations_rotation on public.intern_evaluations (rotation_id);
+create index if not exists idx_student_evaluations_member on public.student_evaluations (member_id);
+create index if not exists idx_student_evaluations_date on public.student_evaluations (evaluation_date);
 create index if not exists idx_audit_logs_created_at on public.audit_logs (created_at desc);
 create index if not exists idx_audit_logs_sector on public.audit_logs (sector);
 create index if not exists idx_audit_logs_actor on public.audit_logs (actor_id);
@@ -207,7 +224,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select role from public.members where user_id = (select auth.uid()) and active = true limit 1;
+  select role from public.members where user_id = (select auth.uid()) and active = true and role <> 'sem_acesso' limit 1;
 $$;
 
 create or replace function private.get_my_sector()
@@ -217,7 +234,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select sector from public.members where user_id = (select auth.uid()) and active = true limit 1;
+  select sector from public.members where user_id = (select auth.uid()) and active = true and role <> 'sem_acesso' limit 1;
 $$;
 
 create or replace function private.get_my_member_id()
@@ -227,7 +244,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select id from public.members where user_id = (select auth.uid()) and active = true limit 1;
+  select id from public.members where user_id = (select auth.uid()) and active = true and role <> 'sem_acesso' limit 1;
 $$;
 
 revoke all on schema private from public, anon;
@@ -259,6 +276,9 @@ begin
 
   select * into v_member from public.members where user_id = v_uid limit 1;
   if found then
+    if v_member.role = 'sem_acesso' then
+      return null;
+    end if;
     return v_member;
   end if;
 
@@ -267,6 +287,7 @@ begin
        set user_id = v_uid
      where lower(email) = v_email
        and user_id is null
+       and role <> 'sem_acesso'
      returning * into v_member;
     if found then
       return v_member;
@@ -386,8 +407,8 @@ revoke execute on function public.get_anonymous_aggregates() from public, anon;
 grant execute on function public.get_anonymous_aggregates() to authenticated;
 
 -- 3. Permissões da Data API e Row Level Security (RLS)
-revoke all on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations, public.audit_logs from anon;
-grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations to authenticated;
+revoke all on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations, public.student_evaluations, public.audit_logs from anon;
+grant select, insert, update, delete on public.members, public.absences, public.coverage_rules, public.app_settings, public.intern_rotations, public.intern_evaluations, public.student_evaluations to authenticated;
 grant select, insert on public.audit_logs to authenticated;
 
 alter table public.members enable row level security;
@@ -396,6 +417,7 @@ alter table public.coverage_rules enable row level security;
 alter table public.app_settings enable row level security;
 alter table public.intern_rotations enable row level security;
 alter table public.intern_evaluations enable row level security;
+alter table public.student_evaluations enable row level security;
 alter table public.audit_logs enable row level security;
 
 -- Políticas MEMBERS
@@ -758,6 +780,82 @@ create policy intern_evaluations_delete on public.intern_evaluations
     )
   );
 
+-- Políticas STUDENT_EVALUATIONS
+drop policy if exists student_evaluations_select on public.student_evaluations;
+drop policy if exists student_evaluations_insert on public.student_evaluations;
+drop policy if exists student_evaluations_update on public.student_evaluations;
+drop policy if exists student_evaluations_delete on public.student_evaluations;
+
+create policy student_evaluations_select on public.student_evaluations
+  for select to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or exists (
+      select 1 from public.members m
+      where m.id = member_id
+        and m.role <> 'coordenador'
+        and m.sector = (select private.get_my_sector())
+        and (select private.get_my_role()) in ('gestor_sector', 'consulta', 'membro_plus')
+    )
+  );
+
+create policy student_evaluations_insert on public.student_evaluations
+  for insert to authenticated
+  with check (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
+create policy student_evaluations_update on public.student_evaluations
+  for update to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  )
+  with check (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
+create policy student_evaluations_delete on public.student_evaluations
+  for delete to authenticated
+  using (
+    (select private.get_my_role()) = 'coordenador'
+    or (
+      (select private.get_my_role()) = 'gestor_sector'
+      and exists (
+        select 1 from public.members m
+        where m.id = member_id
+          and m.role <> 'coordenador'
+          and m.sector = (select private.get_my_sector())
+      )
+    )
+  );
+
 -- Políticas AUDIT_LOGS
 drop policy if exists audit_logs_select on public.audit_logs;
 drop policy if exists audit_logs_insert on public.audit_logs;
@@ -785,7 +883,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings', 'intern_rotations', 'intern_evaluations', 'audit_logs'] loop
+  foreach t in array array['members', 'absences', 'coverage_rules', 'app_settings', 'intern_rotations', 'intern_evaluations', 'student_evaluations', 'audit_logs'] loop
     if not exists (
       select 1
       from pg_publication_tables

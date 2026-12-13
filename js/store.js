@@ -12,6 +12,7 @@
     absences: [],
     internRotations: [],
     internEvaluations: [],
+    studentEvaluations: [],
     auditLogs: [],
     anonMembers: [],
     anonAbsences: [],
@@ -41,6 +42,7 @@
         absences: state.absences,
         internRotations: state.internRotations,
         internEvaluations: state.internEvaluations,
+        studentEvaluations: state.studentEvaluations,
         auditLogs: (state.auditLogs || []).slice(0, 300),
         coverageRules: state.coverageRules,
         settings: state.settings,
@@ -68,7 +70,9 @@
     var isMedical = App.isMedicalCategory ? App.isMedicalCategory(m.category) : false;
     var isStudent = App.isStudentCategory ? App.isStudentCategory(m.category) : m.category === 'Aluno';
     var defaultSchool = (App.CONFIG && App.CONFIG.DEFAULT_MEDICAL_SCHOOL) || 'FMUL';
+    var defaultStudentYear = (App.CONFIG && App.CONFIG.DEFAULT_STUDENT_YEAR) || '6.º Ano';
     var rawSchool = m.medicalSchool != null ? String(m.medicalSchool).trim() : '';
+    var rawCurricularYear = m.curricularYear != null ? String(m.curricularYear).trim() : '';
     return Object.assign({}, m, {
       title: title,
       name: name,
@@ -77,6 +81,7 @@
       omNumber: isMedical && m.omNumber != null ? String(m.omNumber).trim() : '',
       medicalSchool: isStudent ? (rawSchool || defaultSchool) : '',
       studentNumber: isStudent && m.studentNumber != null ? String(m.studentNumber).trim() : '',
+      curricularYear: isStudent ? (rawCurricularYear || defaultStudentYear) : '',
       stayStartDate: m.stayStartDate || null,
       stayEndDate: m.stayEndDate || null,
       internYear: m.internYear || '',
@@ -97,6 +102,7 @@
           state.absences = parsed.absences || [];
           state.internRotations = parsed.internRotations || [];
           state.internEvaluations = parsed.internEvaluations || [];
+          state.studentEvaluations = parsed.studentEvaluations || [];
           state.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
           state.coverageRules = parsed.coverageRules || [];
           state.settings = parsed.settings || { customHolidays: [], alertOnlyWorkingDays: true };
@@ -112,6 +118,7 @@
     state.absences = empty.absences;
     state.internRotations = empty.internRotations || [];
     state.internEvaluations = empty.internEvaluations || [];
+    state.studentEvaluations = empty.studentEvaluations || [];
     state.auditLogs = [];
     state.anonMembers = [];
     state.anonAbsences = [];
@@ -159,6 +166,7 @@
     state.absences = data.absences;
     state.internRotations = data.internRotations || [];
     state.internEvaluations = data.internEvaluations || [];
+    state.studentEvaluations = data.studentEvaluations || [];
     state.auditLogs = Array.isArray(data.auditLogs) ? data.auditLogs : [];
     state.anonMembers = data.anonMembers || [];
     state.anonAbsences = data.anonAbsences || [];
@@ -190,8 +198,8 @@
         email: state.cloudUser.email || '',
         sector: '',
         category: 'Outro',
-        role: 'consulta',
-        vacationQuota: 22,
+        role: 'sem_acesso',
+        vacationQuota: 0,
         active: true
       };
     }
@@ -243,6 +251,7 @@
   }
 
   function getAggregateActiveMembers() {
+    if (!Permissions.hasAppAccess()) return [];
     var user = getCurrentUser();
     var visible = getActiveMembers();
     if (state.mode === 'cloud') {
@@ -271,6 +280,7 @@
   }
 
   function getAggregateAbsencePool() {
+    if (!Permissions.hasAppAccess()) return [];
     var user = getCurrentUser();
     if (state.mode === 'cloud') {
       return state.absences.concat(state.anonAbsences || []);
@@ -290,18 +300,24 @@
 
   // Motor de Permissões
   var Permissions = {
+    hasAppAccess: function () {
+      var role = getCurrentUser().role;
+      return !!role && !App.isNoAccessRole(role);
+    },
     canViewSector: function (sectorId) {
+      if (!Permissions.hasAppAccess()) return false;
       var user = getCurrentUser();
       if (user.role === 'coordenador') return true;
       return !!sectorId && sectorId === user.sector;
     },
     getVisibleSectors: function () {
+      if (!Permissions.hasAppAccess()) return [];
       var user = getCurrentUser();
       if (user.role === 'coordenador') return App.CONFIG.SECTORS.slice();
       return App.CONFIG.SECTORS.filter(function (s) { return s.id === user.sector; });
     },
     canViewMember: function (member) {
-      if (!member || member.isAnonymous) return false;
+      if (!member || member.isAnonymous || !Permissions.hasAppAccess()) return false;
       var user = getCurrentUser();
       if (user.role === 'coordenador') return true;
       if (member.role === 'coordenador' || member.sector !== user.sector) return false;
@@ -321,6 +337,7 @@
       return getCurrentUser().role === 'coordenador';
     },
     canCreateAbsence: function () {
+      if (!Permissions.hasAppAccess()) return false;
       var role = getCurrentUser().role;
       return role === 'coordenador' || role === 'gestor_sector' || App.isMemberRole(role);
     },
@@ -364,15 +381,28 @@
       return false;
     },
     canViewApprovalsTab: function () {
+      if (!Permissions.hasAppAccess()) return false;
       var role = getCurrentUser().role;
       return role !== 'consulta';
     },
     canViewInternsTab: function () {
+      if (!Permissions.hasAppAccess()) return false;
       var role = getCurrentUser().role;
       return role !== 'membro';
     },
     canManageInterns: function () {
       return getCurrentUser().role === 'coordenador';
+    },
+    canViewStudentsTab: function () {
+      if (!Permissions.hasAppAccess()) return false;
+      var role = getCurrentUser().role;
+      return role !== 'membro';
+    },
+    canManageStudents: function () {
+      return getCurrentUser().role === 'coordenador';
+    },
+    canManageStudentEvaluation: function (memberId) {
+      return Permissions.canManageRotation(memberId);
     },
     canManageRotation: function (memberId) {
       var user = getCurrentUser();
@@ -550,6 +580,7 @@
       omNumber: payload.omNumber !== undefined ? String(payload.omNumber || '').trim() : (prev ? (prev.omNumber || '') : ''),
       medicalSchool: payload.medicalSchool !== undefined ? String(payload.medicalSchool || '').trim() : (prev ? (prev.medicalSchool || '') : ''),
       studentNumber: payload.studentNumber !== undefined ? String(payload.studentNumber || '').trim() : (prev ? (prev.studentNumber || '') : ''),
+      curricularYear: payload.curricularYear !== undefined ? String(payload.curricularYear || '').trim() : (prev ? (prev.curricularYear || '') : ''),
       role: payload.role || 'membro',
       vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
       stayStartDate: stayStart || null,
@@ -609,6 +640,7 @@
     state.absences = state.absences.filter(function (a) { return a.memberId !== id; });
     state.internRotations = state.internRotations.filter(function (r) { return r.memberId !== id; });
     state.internEvaluations = state.internEvaluations.filter(function (e) { return e.memberId !== id; });
+    state.studentEvaluations = state.studentEvaluations.filter(function (e) { return e.memberId !== id; });
     if (state.demoUserId === id) {
       state.demoUserId = (state.members[0] && state.members[0].id) || null;
     }
@@ -838,7 +870,8 @@
     var juryConflicts = [];
     var sharedJuryByNorm = {};
 
-    (state.internEvaluations || []).forEach(function (other) {
+    var allEvaluationsPool = (state.internEvaluations || []).concat(state.studentEvaluations || []);
+    allEvaluationsPool.forEach(function (other) {
       if (!other || other.evaluationDate !== date) return;
       if (candidate.id && other.id === candidate.id) return;
 
@@ -855,7 +888,7 @@
 
       var m = getMemberById(other.memberId);
       if (!m || !Permissions.canViewMember(m)) return;
-      var internName = App.formatMemberName(m);
+      var internName = App.formatMemberName(m) + (App.isStudentMember(m) ? ' (Aluno)' : '');
       var entry = {
         evaluation: other,
         internName: internName,
@@ -944,6 +977,86 @@
     });
   }
 
+  function getStudents() {
+    return state.members.filter(function (m) {
+      return App.isStudentMember(m) && Permissions.canViewMember(m);
+    });
+  }
+
+  async function saveStudentEvaluation(payload) {
+    if (!payload.memberId || !Permissions.canManageStudentEvaluation(payload.memberId)) {
+      throw new Error('Sem permissão para registar avaliações deste aluno.');
+    }
+    var member = getMemberById(payload.memberId);
+    if (!member || !App.isStudentMember(member)) {
+      throw new Error('O elemento selecionado não é um aluno.');
+    }
+    if (!payload.evaluationDate) {
+      throw new Error('A data da avaliação é obrigatória.');
+    }
+    var scoreNum = null;
+    if (payload.score !== null && payload.score !== undefined && String(payload.score).trim() !== '') {
+      var rawScore = String(payload.score).trim().replace(',', '.');
+      scoreNum = Math.round(Number(rawScore) * 10) / 10;
+      if (isNaN(scoreNum) || scoreNum < 0 || scoreNum > 20) {
+        throw new Error('A classificação deve estar entre 0,0 e 20,0 valores.');
+      }
+    }
+
+    var record = {
+      id: payload.id || App.uuid(),
+      memberId: payload.memberId,
+      subject: (payload.subject || '').trim(),
+      evaluationDate: payload.evaluationDate,
+      juryMember1: (payload.juryMember1 || '').trim(),
+      juryMember2: (payload.juryMember2 || '').trim(),
+      juryMember3: (payload.juryMember3 || '').trim(),
+      score: scoreNum,
+      notes: (payload.notes || '').trim()
+    };
+
+    if (state.mode === 'cloud') {
+      record = await App.Cloud.upsertStudentEvaluation(record);
+    }
+    var idx = state.studentEvaluations.findIndex(function (e) { return e.id === record.id; });
+    var wasNew = idx < 0;
+    if (idx >= 0) state.studentEvaluations[idx] = record;
+    else state.studentEvaluations.unshift(record);
+
+    recordAudit(
+      wasNew ? 'criar' : 'editar',
+      'avaliacao_aluno',
+      record.id,
+      member.sector,
+      (wasNew ? 'Nova avaliação de aluno: ' : 'Avaliação de aluno atualizada: ') + App.formatMemberName(member) + ' (' + D.formatDatePT(record.evaluationDate) + ')'
+    );
+    saveLocal();
+    notify();
+    return record;
+  }
+
+  async function deleteStudentEvaluation(id) {
+    var existing = state.studentEvaluations.find(function (e) { return e.id === id; });
+    if (!existing) throw new Error('Avaliação não encontrada.');
+    if (!Permissions.canManageStudentEvaluation(existing.memberId)) {
+      throw new Error('Sem permissão para eliminar esta avaliação.');
+    }
+    if (state.mode === 'cloud') {
+      await App.Cloud.deleteStudentEvaluation(id);
+    }
+    state.studentEvaluations = state.studentEvaluations.filter(function (e) { return e.id !== id; });
+    var delMember = getMemberById(existing.memberId);
+    recordAudit(
+      'eliminar',
+      'avaliacao_aluno',
+      id,
+      delMember ? delMember.sector : '',
+      'Eliminada avaliação de aluno: ' + (delMember ? App.formatMemberName(delMember) : existing.memberId) + ' (' + D.formatDatePT(existing.evaluationDate) + ')'
+    );
+    saveLocal();
+    notify();
+  }
+
   async function importTeamMembers(items) {
     if (!Permissions.canManageTeam()) {
       throw new Error('Apenas o Coordenador pode importar membros para a equipa.');
@@ -984,6 +1097,7 @@
         omNumber: payload.hasOmNumber ? String(payload.omNumber || '').trim() : (existing ? (existing.omNumber || '') : ''),
         medicalSchool: payload.hasMedicalSchool ? String(payload.medicalSchool || '').trim() : (existing ? (existing.medicalSchool || '') : ''),
         studentNumber: payload.hasStudentNumber ? String(payload.studentNumber || '').trim() : (existing ? (existing.studentNumber || '') : ''),
+        curricularYear: payload.hasCurricularYear ? String(payload.curricularYear || '').trim() : (existing ? (existing.curricularYear || '') : ''),
         role: payload.role || 'membro',
         vacationQuota: Number(payload.vacationQuota != null ? payload.vacationQuota : 22),
         stayStartDate: stayStart || null,
@@ -997,28 +1111,33 @@
       });
     });
 
-    // Segunda passagem: permite resolver o Orientador quando Especialistas e Internos são importados no mesmo ficheiro
-    var specialistLookup = {};
-    function registerSpecialist(m) {
-      if (!m || m.category !== 'Especialista') return;
-      if (m.email) specialistLookup[normalizeImportKey(m.email)] = m.id;
-      if (m.name) specialistLookup[normalizeImportKey(m.name)] = m.id;
-      specialistLookup[normalizeImportKey(App.formatMemberName(m))] = m.id;
+    // Segunda passagem: permite resolver o Orientador/Tutor (Especialistas ou IFE para Alunos) importados no mesmo ficheiro
+    var tutorLookup = {};
+    function registerTutor(m) {
+      if (!m || !App.isStudentTutorEligible(m)) return;
+      if (m.email) tutorLookup[normalizeImportKey(m.email)] = m.id;
+      if (m.name) tutorLookup[normalizeImportKey(m.name)] = m.id;
+      tutorLookup[normalizeImportKey(App.formatMemberName(m))] = m.id;
     }
-    state.members.forEach(registerSpecialist);
-    records.forEach(registerSpecialist);
+    state.members.forEach(registerTutor);
+    records.forEach(registerTutor);
 
     records.forEach(function (rec, idx) {
       var payload = items[idx];
       if (payload && payload.hasTutor && !rec.tutorId && payload.tutorRaw) {
-        var matchedTutorId = specialistLookup[normalizeImportKey(payload.tutorRaw)];
+        var matchedTutorId = tutorLookup[normalizeImportKey(payload.tutorRaw)];
         if (matchedTutorId) rec.tutorId = matchedTutorId;
       }
     });
 
-    // Garantir que Especialistas são gravados antes de Internos para respeitar a FK tutor_id na Cloud
+    // Garantir que Especialistas (e depois IFE) são gravados antes de outros registos para respeitar a FK tutor_id na Cloud
     records.sort(function (a, b) {
-      return (a.category === 'Especialista' ? 0 : 1) - (b.category === 'Especialista' ? 0 : 1);
+      function rank(m) {
+        if (m.category === 'Especialista') return 0;
+        if (m.category === 'Interno Formação Específica') return 1;
+        return 2;
+      }
+      return rank(a) - rank(b);
     });
 
     if (state.mode === 'cloud') {
@@ -1088,6 +1207,7 @@
     state.absences = empty.absences;
     state.internRotations = empty.internRotations || [];
     state.internEvaluations = empty.internEvaluations || [];
+    state.studentEvaluations = empty.studentEvaluations || [];
     state.auditLogs = [];
     state.anonMembers = [];
     state.anonAbsences = [];
@@ -1106,6 +1226,7 @@
       absences: state.absences,
       internRotations: state.internRotations,
       internEvaluations: state.internEvaluations,
+      studentEvaluations: state.studentEvaluations,
       coverageRules: state.coverageRules,
       settings: state.settings
     }, null, 2);
@@ -1123,6 +1244,7 @@
     state.absences = parsed.absences;
     state.internRotations = parsed.internRotations || [];
     state.internEvaluations = parsed.internEvaluations || [];
+    state.studentEvaluations = parsed.studentEvaluations || [];
     state.coverageRules = parsed.coverageRules || state.coverageRules;
     state.settings = parsed.settings || state.settings;
     state.demoUserId = (parsed.members[0] && parsed.members[0].id) || state.demoUserId;
@@ -1204,12 +1326,13 @@
     if (state.settings.alertOnlyWorkingDays !== false && !D.isWorkingDay(isoDate, customHolidays)) {
       return [];
     }
+    // Alunos não contam para os alertas de cobertura mínima (nem por categoria nem no TOTAL)
     var active = getAggregateActiveMembers().filter(function (m) {
-      return isMemberActiveOnDate(m, isoDate);
+      return isMemberActiveOnDate(m, isoDate) && !App.isStudentCategory(m.category);
     });
     var alerts = [];
     var rules = (state.coverageRules || []).filter(function (r) {
-      return Permissions.canViewSector(r.sector);
+      return Permissions.canViewSector(r.sector) && !App.isStudentCategory(r.category);
     });
 
     for (var i = 0; i < rules.length; i++) {
@@ -1722,15 +1845,28 @@
 
     var upcomingEvaluations = [];
     if (Permissions.canViewInternsTab()) {
-      upcomingEvaluations = state.internEvaluations.filter(function (ev) {
-        if (!ev || !ev.evaluationDate) return false;
-        if (ev.evaluationDate < today || ev.evaluationDate > evalLimit) return false;
+      (state.internEvaluations || []).forEach(function (ev) {
+        if (!ev || !ev.evaluationDate) return;
+        if (ev.evaluationDate < today || ev.evaluationDate > evalLimit) return;
         var m = getMemberById(ev.memberId);
-        return !!(m && Permissions.canViewMember(m));
-      }).sort(function (a, b) {
-        return a.evaluationDate.localeCompare(b.evaluationDate);
+        if (m && Permissions.canViewMember(m)) {
+          upcomingEvaluations.push(Object.assign({}, ev, { evaluationKind: 'intern' }));
+        }
       });
     }
+    if (Permissions.canViewStudentsTab()) {
+      (state.studentEvaluations || []).forEach(function (ev) {
+        if (!ev || !ev.evaluationDate) return;
+        if (ev.evaluationDate < today || ev.evaluationDate > evalLimit) return;
+        var m = getMemberById(ev.memberId);
+        if (m && Permissions.canViewMember(m)) {
+          upcomingEvaluations.push(Object.assign({}, ev, { evaluationKind: 'student' }));
+        }
+      });
+    }
+    upcomingEvaluations.sort(function (a, b) {
+      return a.evaluationDate.localeCompare(b.evaluationDate);
+    });
 
     var upcomingCoverageAlerts = [];
     var seenCov = {};
@@ -1812,6 +1948,9 @@
     getEvaluationConflicts: getEvaluationConflicts,
     formatEvaluationConflictAlert: formatEvaluationConflictAlert,
     getInterns: getInterns,
+    getStudents: getStudents,
+    saveStudentEvaluation: saveStudentEvaluation,
+    deleteStudentEvaluation: deleteStudentEvaluation,
     importTeamMembers: importTeamMembers,
     saveCoverageRule: saveCoverageRule,
     updateSettings: updateSettings,

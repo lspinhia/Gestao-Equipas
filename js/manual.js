@@ -57,7 +57,8 @@
           'Gestor de Sector: consulta apenas o seu sector (exceto coordenadores) e aprova/gere ausências, estágios e avaliações desse sector; os seus próprios pedidos de ausência são decididos pelo Coordenador.',
           'Membro Plus: consulta todos os membros e calendários do seu sector (exceto coordenadores) e submete/edita os seus pedidos enquanto Pendentes.',
           'Membro Clássico: consulta apenas os seus registos individuais e os totais agregados do seu sector; submete pedidos próprios (perfil atribuído por defeito a novos Internos).',
-          'Consulta: acesso apenas de leitura a calendários, presenças, internos e análises do seu sector (exceto coordenadores).'
+          'Consulta: acesso apenas de leitura a calendários, presenças, internos, alunos e análises do seu sector (exceto coordenadores).',
+          'Sem Acesso: bloqueado de toda a aplicação (nem consulta), atribuído por defeito a Alunos.'
         ]
       },
       {
@@ -120,8 +121,9 @@
           'No separador Equipa (visível conforme o perfil de acesso), o Coordenador pode adicionar, editar ou remover elementos e consultar os saldos de férias de cada pessoa.'
         ],
         bullets: [
-          'Campos completos por elemento: Título opcional (se omitido ou "Outro(a)", não é prefixado na lista), Nome, Email, Sector (' + sectorList + '), Categoria (Especialista, IFE, IFG, Aluno, Outro), Nº Mecanográfico e Nº OM (para Especialista, IFE e IFG), Faculdade de Origem (predefinição: FMUL) e Nº de Aluno (para Aluno), Especialidade Médica (Ordem dos Médicos), Perfil de Acesso, Permanência temporária, Plafond de Férias e Estado (Ativo/Inativo).',
-          'Importação em Lote (Modelo XLSX): descarregue o modelo oficial em "Modelo XLSX" (inclui colunas base, colunas de identificação — Nº Mecanográfico, Nº OM, Faculdade Origem, Nº Aluno — e colunas opcionais de Internos, folha Instruções e listas suspensas atualizadas incluindo Aluno e UCIMI). Ao importar, emails ou nomes já existentes são atualizados sem criar duplicados.',
+          'Campos completos por elemento: Título opcional (se omitido ou "Outro(a)", não é prefixado na lista), Nome, Email, Sector (' + sectorList + '), Categoria (Especialista, IFE, IFG, Aluno, Outro), Nº Mecanográfico e Nº OM (para Especialista, IFE e IFG), Faculdade de Origem (predefinição: FMUL), Ano Curricular (predefinição: 6.º Ano) e Nº de Aluno (para Aluno), Especialidade Médica (Ordem dos Médicos), Perfil de Acesso (Sem Acesso por defeito para Alunos), Permanência temporária, Plafond de Férias e Estado (Ativo/Inativo).',
+          'Separador Alunos: gestão dedicada com 3 sub-vistas (Lista de Alunos com Tutor Especialista/IFE, Avaliações simplificadas 0,0-20,0 com alertas cruzados de data/júri com Internos e Alunos, e Mapa Temporal de permanências), além de exportação CSV, XLSX, PDF e .ICS.',
+          'Importação em Lote (Modelo XLSX): descarregue o modelo oficial em "Modelo XLSX" (inclui colunas base, identificação — Nº Mecanográfico, Nº OM, Faculdade Origem, Nº Aluno, Ano Curricular — e colunas opcionais de Internos/Alunos). Ao importar, emails ou nomes já existentes são atualizados sem criar duplicados.',
           'Exportação Personalizada: exporte a equipa para CSV, XLSX formatado ou PDF (com modal de seleção por Sector, Categoria, Função, Especialidade e Estado).'
         ]
       },
@@ -148,7 +150,7 @@
           'Em Definições & Cloud o Coordenador configura as regras operacionais e a sincronização na Cloud.'
         ],
         bullets: [
-          'Regras de Cobertura Mínima: matriz editável por Sector (' + sectorList + ') x Categoria (Esp., IFE, IFG, Aluno, Outro e Mín. Total). Quando algum valor fica abaixo do mínimo configurado, surgem alertas visuais nos calendários e aprovações.',
+          'Regras de Cobertura Mínima: matriz editável por Sector (' + sectorList + ') x Categoria (Esp., IFE, IFG, Outro e Mín. Total). A categoria Aluno é excluída dos alertas e contagens de cobertura mínima, mantendo-se nos calendários e análises. Quando algum valor fica abaixo do mínimo configurado, surgem alertas visuais nos calendários e aprovações.',
           'Feriados de Portugal & Municipais: cálculo automático dos feriados nacionais e Santo António (13/06), com seletor multi-ano para adicionar feriados pontuais ou recorrentes todos os anos.',
           'Cloud & Backups JSON: em Modo Local pode exportar/importar backups JSON completos (incluindo membros, ausências, estágios, avaliações, regras e feriados) ou migrá-los para o Supabase através de "Enviar Dados Locais -> Cloud".'
         ]

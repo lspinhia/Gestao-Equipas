@@ -404,6 +404,7 @@
       omNumber: '',
       medicalSchool: App.CONFIG.DEFAULT_MEDICAL_SCHOOL,
       studentNumber: '',
+      curricularYear: App.CONFIG.DEFAULT_STUDENT_YEAR,
       role: 'membro',
       vacationQuota: 22,
       stayStartDate: '',
@@ -435,7 +436,11 @@
     var schoolDatalist = '<datalist id="mem-school-list">' + (App.CONFIG.MEDICAL_SCHOOLS || []).map(function (sc) {
       return '<option value="' + App.escapeHtml(sc) + '">';
     }).join('') + '</datalist>';
+    var stuYearDatalist = '<datalist id="mem-student-year-list">' + (App.CONFIG.STUDENT_CURRICULAR_YEARS || []).map(function (yr) {
+      return '<option value="' + App.escapeHtml(yr) + '">';
+    }).join('') + '</datalist>';
     var currentSchool = (m.medicalSchool && String(m.medicalSchool).trim()) ? m.medicalSchool : App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
+    var currentStudentYear = (m.curricularYear && String(m.curricularYear).trim()) ? m.curricularYear : App.CONFIG.DEFAULT_STUDENT_YEAR;
 
     var bodyHtml = (
       '<form class="form-grid">' +
@@ -448,15 +453,16 @@
       '  <div class="form-field" id="mem-om-wrap"><label for="mem-om-number">Nº OM</label><input type="text" id="mem-om-number" class="input" value="' + App.escapeHtml(m.omNumber || '') + '" placeholder="Ex.: 54321"></div>' +
       '  <div class="form-field" id="mem-school-wrap"><label for="mem-medical-school">Faculdade de Origem</label><input type="text" id="mem-medical-school" class="input" list="mem-school-list" value="' + App.escapeHtml(currentSchool) + '" placeholder="Ex.: FMUL"></div>' +
       '  <div class="form-field" id="mem-student-num-wrap"><label for="mem-student-number">Nº de Aluno</label><input type="text" id="mem-student-number" class="input" value="' + App.escapeHtml(m.studentNumber || '') + '" placeholder="Ex.: 20261234"></div>' +
+      '  <div class="form-field full" id="mem-curricular-year-wrap"><label for="mem-curricular-year">Ano Curricular / UC</label><input type="text" id="mem-curricular-year" class="input" list="mem-student-year-list" value="' + App.escapeHtml(currentStudentYear) + '" placeholder="Ex.: 6.º Ano"></div>' +
       '  <div class="form-field full"><label for="mem-specialty">Especialidade (Ordem dos Médicos)</label><select id="mem-specialty" class="input-select">' + specOpts + '</select></div>' +
-      '  <div class="form-field"><label for="mem-role"><span class="tip-label" data-tooltip="Define o âmbito de permissões: Coordenador (total e único com acesso a coordenadores), Gestor de Sector (aprova no sector), Membro Plus (vê todo o seu sector), Membro Clássico (vê apenas os próprios dados + agregados) ou Consulta (leitura).">Perfil de Acesso</span></label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
-      '  <div class="form-field"><label for="mem-quota"><span class="tip-label" data-tooltip="Número máximo anual de dias úteis de férias atribuídos ao elemento (predefinição: 22).">Plafond Anual Férias (dias)</span></label><input type="number" id="mem-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
+      '  <div class="form-field"><label for="mem-role"><span class="tip-label" data-tooltip="Define o âmbito de permissões: Coordenador (total), Gestor de Sector (aprova no sector), Membro Plus (vê todo o sector), Membro Clássico (dados próprios + agregados), Consulta (leitura) ou Sem Acesso (bloqueado).">Perfil de Acesso</span></label><select id="mem-role" class="input-select">' + roleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="mem-quota"><span class="tip-label" data-tooltip="Número máximo anual de dias úteis de férias atribuídos ao elemento (predefinição: 22; Alunos: 0).">Plafond Anual Férias (dias)</span></label><input type="number" id="mem-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 22) + '"></div>' +
       '  <div class="form-field"><label for="mem-stay-start"><span class="tip-label" data-tooltip="Para colocações temporárias (ex.: internos em estágio). Deixar vazio se elemento permanente.">Permanência — Data Início</span></label><input type="date" id="mem-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
       '  <div class="form-field"><label for="mem-stay-end"><span class="tip-label" data-tooltip="Último dia da colocação temporária na equipa. Deixar vazio se permanente.">Permanência — Data Fim</span></label><input type="date" id="mem-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +
       '  <div class="form-field full"><small style="color:var(--text-light);">Deixe as datas de permanência vazias para elementos permanentes; preencha apenas para colocações temporárias no sector.</small></div>' +
       '  <div class="form-field full"><label class="checkbox-label"><input type="checkbox" id="mem-active"' + (m.active !== false ? ' checked' : '') + '> Membro ativo</label></div>' +
       '</form>' +
-      schoolDatalist
+      schoolDatalist + stuYearDatalist
     );
 
     var canDeleteMember = !isNew && App.Store.Permissions.canManageTeam() && existing.id !== App.Store.getCurrentUser().id;
@@ -473,8 +479,12 @@
     var omWrap = root.querySelector('#mem-om-wrap');
     var schoolWrap = root.querySelector('#mem-school-wrap');
     var stuNumWrap = root.querySelector('#mem-student-num-wrap');
+    var stuYearWrap = root.querySelector('#mem-curricular-year-wrap');
     var schoolInp = root.querySelector('#mem-medical-school');
+    var stuYearInp = root.querySelector('#mem-curricular-year');
     var specSel = root.querySelector('#mem-specialty');
+    var roleSel = root.querySelector('#mem-role');
+    var quotaInp = root.querySelector('#mem-quota');
 
     function syncCategoryFields() {
       var cat = catSel ? catSel.value : '';
@@ -484,15 +494,23 @@
       if (omWrap) omWrap.classList.toggle('hidden', !isMed);
       if (schoolWrap) schoolWrap.classList.toggle('hidden', !isStu);
       if (stuNumWrap) stuNumWrap.classList.toggle('hidden', !isStu);
+      if (stuYearWrap) stuYearWrap.classList.toggle('hidden', !isStu);
       if (isStu) {
         if (schoolInp && !schoolInp.value.trim()) {
           schoolInp.value = App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
         }
-        if (isNew && specSel && specSel.value === 'Medicina Interna') {
-          specSel.value = 'Não aplicável / Outra';
+        if (stuYearInp && !stuYearInp.value.trim()) {
+          stuYearInp.value = App.CONFIG.DEFAULT_STUDENT_YEAR;
         }
-      } else if (isMed && isNew && specSel && specSel.value === 'Não aplicável / Outra') {
-        specSel.value = App.CONFIG.DEFAULT_SPECIALTY;
+        if (isNew) {
+          if (specSel && specSel.value === 'Medicina Interna') specSel.value = 'Não aplicável / Outra';
+          if (roleSel && roleSel.value === 'membro') roleSel.value = 'sem_acesso';
+          if (quotaInp && Number(quotaInp.value) === 22) quotaInp.value = '0';
+        }
+      } else if (isMed && isNew) {
+        if (specSel && specSel.value === 'Não aplicável / Outra') specSel.value = App.CONFIG.DEFAULT_SPECIALTY;
+        if (roleSel && roleSel.value === 'sem_acesso') roleSel.value = 'membro';
+        if (quotaInp && Number(quotaInp.value) === 0) quotaInp.value = '22';
       }
     }
 
@@ -541,6 +559,7 @@
           omNumber: isMed ? root.querySelector('#mem-om-number').value : '',
           medicalSchool: isStu ? (root.querySelector('#mem-medical-school').value.trim() || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '',
           studentNumber: isStu ? root.querySelector('#mem-student-number').value : '',
+          curricularYear: isStu ? (root.querySelector('#mem-curricular-year').value.trim() || App.CONFIG.DEFAULT_STUDENT_YEAR) : '',
           role: root.querySelector('#mem-role').value,
           vacationQuota: Number(root.querySelector('#mem-quota').value),
           stayStartDate: root.querySelector('#mem-stay-start').value || null,
@@ -1254,6 +1273,284 @@
     });
   }
 
+  function openStudentModal(memberId) {
+    var existing = memberId ? App.Store.getMemberById(memberId) : null;
+    var isNew = !existing;
+    var m = existing || {
+      title: 'Aluno(a)',
+      name: '',
+      email: '',
+      sector: '1-D',
+      category: 'Aluno',
+      specialty: 'Não aplicável / Outra',
+      medicalSchool: App.CONFIG.DEFAULT_MEDICAL_SCHOOL,
+      studentNumber: '',
+      curricularYear: App.CONFIG.DEFAULT_STUDENT_YEAR,
+      role: 'sem_acesso',
+      vacationQuota: 0,
+      stayStartDate: '',
+      stayEndDate: '',
+      tutorId: '',
+      trainingNotes: '',
+      active: true
+    };
+
+    var currentTitle = m.title != null ? m.title : '';
+    var titleOpts = App.CONFIG.TITLES.map(function (t) {
+      var lbl = t === '' ? '(Sem título)' : t;
+      return '<option value="' + App.escapeHtml(t) + '"' + (currentTitle === t ? ' selected' : '') + '>' + App.escapeHtml(lbl) + '</option>';
+    }).join('');
+    var sectorOpts = App.CONFIG.SECTORS.map(function (s) {
+      return '<option value="' + App.escapeHtml(s.id) + '"' + (m.sector === s.id ? ' selected' : '') + '>' + App.escapeHtml(s.label) + '</option>';
+    }).join('');
+    var tutors = App.Store.getActiveMembers().filter(function (sp) {
+      return App.isStudentTutorEligible(sp);
+    }).sort(function (a, b) {
+      return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
+    });
+    var tutorOpts = '<option value="">(Sem tutor atribuído)</option>' + tutors.map(function (sp) {
+      return '<option value="' + App.escapeHtml(sp.id) + '"' + ((m.tutorId || '') === sp.id ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(sp)) + ' (' + App.escapeHtml(App.getCategoryMeta(sp.category).short) + ' · ' + App.escapeHtml(sp.sector) + ')</option>';
+    }).join('');
+    var roleOpts = Object.keys(App.CONFIG.ROLES).map(function (k) {
+      var r = App.CONFIG.ROLES[k];
+      return '<option value="' + k + '"' + ((m.role || 'sem_acesso') === k ? ' selected' : '') + '>' + App.escapeHtml(r.label) + '</option>';
+    }).join('');
+    var schoolDatalist = '<datalist id="stu-school-list">' + (App.CONFIG.MEDICAL_SCHOOLS || []).map(function (sc) {
+      return '<option value="' + App.escapeHtml(sc) + '">';
+    }).join('') + '</datalist>';
+    var stuYearDatalist = '<datalist id="stu-year-list">' + (App.CONFIG.STUDENT_CURRICULAR_YEARS || []).map(function (yr) {
+      return '<option value="' + App.escapeHtml(yr) + '">';
+    }).join('') + '</datalist>';
+
+    var currentSchool = (m.medicalSchool && String(m.medicalSchool).trim()) ? m.medicalSchool : App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
+    var currentYear = (m.curricularYear && String(m.curricularYear).trim()) ? m.curricularYear : App.CONFIG.DEFAULT_STUDENT_YEAR;
+
+    var bodyHtml = (
+      '<form class="form-grid">' +
+      '  <div class="form-field"><label for="stu-title">Título</label><select id="stu-title" class="input-select">' + titleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="stu-name">Nome *</label><input type="text" id="stu-name" class="input" value="' + App.escapeHtml(m.name) + '" placeholder="Ex.: Beatriz Almeida"></div>' +
+      '  <div class="form-field full"><label for="stu-email">Email (opcional)</label><input type="email" id="stu-email" class="input" value="' + App.escapeHtml(m.email || '') + '" placeholder="beatriz@edu.pt"></div>' +
+      '  <div class="form-field"><label for="stu-sector">Sector</label><select id="stu-sector" class="input-select">' + sectorOpts + '</select></div>' +
+      '  <div class="form-field"><label for="stu-tutor">Tutor / Orientador Clínico</label><select id="stu-tutor" class="input-select">' + tutorOpts + '</select></div>' +
+      '  <div class="form-field"><label for="stu-school">Faculdade de Origem</label><input type="text" id="stu-school" class="input" list="stu-school-list" value="' + App.escapeHtml(currentSchool) + '" placeholder="Ex.: FMUL"></div>' +
+      '  <div class="form-field"><label for="stu-number">Nº de Aluno</label><input type="text" id="stu-number" class="input" value="' + App.escapeHtml(m.studentNumber || '') + '" placeholder="Ex.: 20261234"></div>' +
+      '  <div class="form-field full"><label for="stu-year">Ano Curricular / UC</label><input type="text" id="stu-year" class="input" list="stu-year-list" value="' + App.escapeHtml(currentYear) + '" placeholder="Ex.: 6.º Ano"></div>' +
+      '  <div class="form-field"><label for="stu-stay-start">Permanência — Data Início</label><input type="date" id="stu-stay-start" class="input" value="' + App.escapeHtml(m.stayStartDate || '') + '"></div>' +
+      '  <div class="form-field"><label for="stu-stay-end">Permanência — Data Fim</label><input type="date" id="stu-stay-end" class="input" value="' + App.escapeHtml(m.stayEndDate || '') + '"></div>' +
+      '  <div class="form-field"><label for="stu-role">Perfil de Acesso</label><select id="stu-role" class="input-select">' + roleOpts + '</select></div>' +
+      '  <div class="form-field"><label for="stu-quota">Plafond Férias (dias)</label><input type="number" id="stu-quota" class="input" min="0" max="60" value="' + Number(m.vacationQuota != null ? m.vacationQuota : 0) + '"></div>' +
+      '  <div class="form-field full"><label for="stu-notes">Observações / Objetivos</label><textarea id="stu-notes" class="textarea" placeholder="Unidade curricular, objetivos do estágio clínico...">' + App.escapeHtml(m.trainingNotes || '') + '</textarea></div>' +
+      '  <div class="form-field full"><label class="checkbox-label"><input type="checkbox" id="stu-active"' + (m.active !== false ? ' checked' : '') + '> Aluno ativo</label></div>' +
+      '</form>' +
+      schoolDatalist + stuYearDatalist
+    );
+
+    var canDel = !isNew && App.Store.Permissions.canManageStudents() && existing.id !== App.Store.getCurrentUser().id;
+    var leftFooter = canDel ? '<button type="button" class="btn btn-danger btn-sm" id="stu-delete">Remover Aluno</button>' : '';
+    var footerHtml = '<div>' + leftFooter + '</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="stu-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="stu-save">Guardar Aluno</button></div>';
+
+    openModalHtml(isNew ? 'Adicionar Aluno' : 'Editar Aluno', bodyHtml, footerHtml);
+
+    var root = getRoot();
+    root.querySelector('#stu-cancel').addEventListener('click', closeModal);
+    var delBtn = root.querySelector('#stu-delete');
+    if (delBtn) {
+      delBtn.addEventListener('click', async function () {
+        var confirmed = await openConfirmModal({
+          title: 'Remover aluno',
+          message: 'Tem a certeza que pretende remover "' + App.formatMemberName(existing) + '" da equipa e dos Alunos?',
+          confirmLabel: 'Remover',
+          danger: true
+        });
+        if (!confirmed) return;
+        try {
+          await App.Store.deleteMember(existing.id);
+          closeModal();
+          App.UI.toast('Aluno removido.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    root.querySelector('#stu-save').addEventListener('click', async function () {
+      try {
+        await App.Store.saveMember({
+          id: existing ? existing.id : null,
+          userId: existing ? existing.userId : null,
+          title: root.querySelector('#stu-title').value,
+          name: root.querySelector('#stu-name').value,
+          email: root.querySelector('#stu-email').value,
+          sector: root.querySelector('#stu-sector').value,
+          category: 'Aluno',
+          specialty: existing ? (existing.specialty || 'Não aplicável / Outra') : 'Não aplicável / Outra',
+          medicalSchool: root.querySelector('#stu-school').value.trim() || App.CONFIG.DEFAULT_MEDICAL_SCHOOL,
+          studentNumber: root.querySelector('#stu-number').value,
+          curricularYear: root.querySelector('#stu-year').value.trim() || App.CONFIG.DEFAULT_STUDENT_YEAR,
+          role: root.querySelector('#stu-role').value,
+          vacationQuota: Number(root.querySelector('#stu-quota').value),
+          stayStartDate: root.querySelector('#stu-stay-start').value || null,
+          stayEndDate: root.querySelector('#stu-stay-end').value || null,
+          tutorId: root.querySelector('#stu-tutor').value || null,
+          trainingNotes: root.querySelector('#stu-notes').value,
+          active: root.querySelector('#stu-active').checked
+        });
+        closeModal();
+        App.UI.toast(isNew ? 'Aluno adicionado (sincronizado com a Equipa).' : 'Dados do aluno atualizados.', 'success');
+      } catch (err) {
+        App.UI.toast(err.message, 'error');
+      }
+    });
+  }
+
+  function openStudentEvaluationModal(opts) {
+    opts = opts || {};
+    var state = App.Store.getState();
+    var existing = opts.evaluationId ? (state.studentEvaluations || []).find(function (e) { return e.id === opts.evaluationId; }) : null;
+    var isNew = !existing;
+    var students = App.Store.getStudents().filter(function (m) {
+      return App.Store.Permissions.canManageStudentEvaluation(m.id);
+    }).sort(function (a, b) {
+      return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
+    });
+
+    if (isNew && students.length === 0) {
+      App.UI.toast('Não existem alunos no seu âmbito para registar avaliações.', 'warning');
+      return;
+    }
+
+    var defaultMemberId = existing ? existing.memberId : (opts.memberId || (students[0] && students[0].id) || '');
+    var memberOpts = students.map(function (m) {
+      return '<option value="' + App.escapeHtml(m.id) + '"' + (m.id === defaultMemberId ? ' selected' : '') + '>' + App.escapeHtml(App.formatMemberName(m)) + ' (' + App.escapeHtml(m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) + ' · ' + App.escapeHtml(m.sector) + ')</option>';
+    }).join('');
+
+    var juryCandidates = App.Store.getActiveMembers().filter(function (sp) {
+      return App.isStudentTutorEligible(sp);
+    }).sort(function (a, b) {
+      return App.formatMemberName(a).localeCompare(App.formatMemberName(b), 'pt');
+    });
+    var juryDatalist = '<datalist id="sev-jury-list">' + juryCandidates.map(function (sp) {
+      return '<option value="' + App.escapeHtml(App.formatMemberName(sp)) + '">';
+    }).join('') + '</datalist>';
+
+    var scoreVal = (existing && existing.score !== null && existing.score !== undefined) ? String(existing.score) : '';
+    var bodyHtml = (
+      '<form class="form-grid">' +
+      '  <div class="form-field full"><label for="sev-member">Aluno</label><select id="sev-member" class="input-select"' + (!isNew ? ' disabled' : '') + '>' + memberOpts + '</select></div>' +
+      '  <div class="form-field"><label for="sev-date">Data da Avaliação *</label><input type="date" id="sev-date" class="input" value="' + App.escapeHtml(existing ? existing.evaluationDate : D.todayISO()) + '"></div>' +
+      '  <div class="form-field"><label for="sev-score">Classificação (0,0 – 20,0 · opcional)</label><input type="number" id="sev-score" class="input" min="0" max="20" step="0.1" value="' + App.escapeHtml(scoreVal) + '" placeholder="Deixar vazio se agendada"></div>' +
+      '  <div class="form-field full"><label for="sev-subject">Designação / Prova (opcional)</label><input type="text" id="sev-subject" class="input" value="' + App.escapeHtml(existing ? (existing.subject || '') : '') + '" placeholder="Ex.: Exame Clínico / Discussão de Caso"></div>' +
+      '  <div class="form-field full"><label for="sev-jury-1">Membro do Júri 1 (opcional)</label><input type="text" id="sev-jury-1" class="input" list="sev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember1 || '') : '') + '" placeholder="Nome do elemento do júri..."></div>' +
+      '  <div class="form-field"><label for="sev-jury-2">Membro do Júri 2 (opcional)</label><input type="text" id="sev-jury-2" class="input" list="sev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember2 || '') : '') + '" placeholder="Opcional"></div>' +
+      '  <div class="form-field"><label for="sev-jury-3">Membro do Júri 3 (opcional)</label><input type="text" id="sev-jury-3" class="input" list="sev-jury-list" value="' + App.escapeHtml(existing ? (existing.juryMember3 || '') : '') + '" placeholder="Opcional"></div>' +
+      '  <div class="form-field full"><label for="sev-notes">Observações (opcional)</label><textarea id="sev-notes" class="textarea" placeholder="Notas da avaliação...">' + App.escapeHtml(existing ? (existing.notes || '') : '') + '</textarea></div>' +
+      '</form>' +
+      '<div id="sev-conflict-box" class="stack-md"></div>' +
+      juryDatalist
+    );
+
+    var leftBtn = !isNew ? '<button type="button" class="btn btn-danger btn-sm" id="sev-delete">Eliminar Avaliação</button>' : '';
+    var footerHtml = '<div>' + leftBtn + '</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="sev-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="sev-save">Guardar Avaliação</button></div>';
+
+    openModalHtml(isNew ? 'Nova Avaliação de Aluno' : 'Editar Avaliação de Aluno', bodyHtml, footerHtml);
+
+    var root = getRoot();
+    var memberSel = root.querySelector('#sev-member');
+    var conflictBox = root.querySelector('#sev-conflict-box');
+    var dateInput = root.querySelector('#sev-date');
+    var jury1Input = root.querySelector('#sev-jury-1');
+    var jury2Input = root.querySelector('#sev-jury-2');
+    var jury3Input = root.querySelector('#sev-jury-3');
+
+    function updateConflictPreview() {
+      var candidate = {
+        id: existing ? existing.id : null,
+        evaluationDate: dateInput ? dateInput.value : '',
+        juryMember1: jury1Input ? jury1Input.value : '',
+        juryMember2: jury2Input ? jury2Input.value : '',
+        juryMember3: jury3Input ? jury3Input.value : ''
+      };
+      var alertInfo = App.Store.formatEvaluationConflictAlert(App.Store.getEvaluationConflicts(candidate));
+      if (!alertInfo) {
+        conflictBox.innerHTML = '';
+        return;
+      }
+      var cls = alertInfo.level === 'danger' ? 'banner-danger' : 'banner-warning';
+      conflictBox.innerHTML =
+        '<div class="banner ' + cls + '" style="margin-top:12px;">' +
+        '  <div><strong>' + App.escapeHtml(alertInfo.title) + '</strong><div style="margin-top:2px;">' + App.escapeHtml(alertInfo.message) + '</div></div>' +
+        '</div>';
+    }
+
+    if (dateInput) {
+      dateInput.addEventListener('change', updateConflictPreview);
+      dateInput.addEventListener('input', updateConflictPreview);
+    }
+    [jury1Input, jury2Input, jury3Input].forEach(function (inp) {
+      if (inp) {
+        inp.addEventListener('input', updateConflictPreview);
+        inp.addEventListener('change', updateConflictPreview);
+      }
+    });
+    updateConflictPreview();
+
+    root.querySelector('#sev-cancel').addEventListener('click', closeModal);
+    var delBtn = root.querySelector('#sev-delete');
+    if (delBtn) {
+      delBtn.addEventListener('click', async function () {
+        var confirmed = await openConfirmModal({
+          title: 'Eliminar avaliação',
+          message: 'Tem a certeza que pretende eliminar esta avaliação de aluno?',
+          confirmLabel: 'Eliminar',
+          danger: true
+        });
+        if (!confirmed) return;
+        try {
+          await App.Store.deleteStudentEvaluation(existing.id);
+          if (App.Views && App.Views.Students && App.Views.Students.setEvalAlert) {
+            App.Views.Students.setEvalAlert(null);
+          }
+          closeModal();
+          App.UI.toast('Avaliação eliminada.', 'info');
+        } catch (err) {
+          App.UI.toast(err.message, 'error');
+        }
+      });
+    }
+
+    root.querySelector('#sev-save').addEventListener('click', async function () {
+      try {
+        var saved = await App.Store.saveStudentEvaluation({
+          id: existing ? existing.id : null,
+          memberId: memberSel.value,
+          subject: root.querySelector('#sev-subject').value,
+          evaluationDate: root.querySelector('#sev-date').value,
+          score: root.querySelector('#sev-score').value,
+          juryMember1: root.querySelector('#sev-jury-1').value,
+          juryMember2: root.querySelector('#sev-jury-2').value,
+          juryMember3: root.querySelector('#sev-jury-3').value,
+          notes: root.querySelector('#sev-notes').value
+        });
+        var alertInfo = App.Store.formatEvaluationConflictAlert(App.Store.getEvaluationConflicts(saved));
+        closeModal();
+        if (alertInfo) {
+          if (App.Views && App.Views.Students && App.Views.Students.setEvalAlert) {
+            App.Views.Students.setEvalAlert(alertInfo);
+          }
+          App.UI.toast(isNew ? 'Avaliação de aluno agendada/registada.' : 'Avaliação atualizada.', 'success');
+          App.UI.toast(alertInfo.title + ': ' + alertInfo.message, alertInfo.level === 'danger' ? 'error' : 'warning', 9000);
+        } else {
+          if (App.Views && App.Views.Students && App.Views.Students.setEvalAlert) {
+            App.Views.Students.setEvalAlert(null);
+          }
+          App.UI.toast(isNew ? 'Avaliação registada com sucesso.' : 'Avaliação atualizada.', 'success');
+        }
+      } catch (err) {
+        App.UI.toast(err.message, 'error');
+      }
+    });
+  }
+
   App.Modals = {
     closeModal: closeModal,
     closeDialog: closeDialog,
@@ -1263,8 +1560,10 @@
     openAbsenceModal: openAbsenceModal,
     openMemberModal: openMemberModal,
     openInternModal: openInternModal,
+    openStudentModal: openStudentModal,
     openRotationModal: openRotationModal,
     openEvaluationModal: openEvaluationModal,
+    openStudentEvaluationModal: openStudentEvaluationModal,
     openAuthModal: openAuthModal,
     openTeamExportModal: openTeamExportModal,
     openTeamImportModal: openTeamImportModal

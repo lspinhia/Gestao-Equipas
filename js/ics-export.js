@@ -179,11 +179,48 @@
     return ics;
   }
 
+  function buildStudentEvaluationsICS(evaluations, calName) {
+    var events = [];
+    (evaluations || []).forEach(function (ev) {
+      if (!ev || !ev.evaluationDate) return;
+      var m = App.Store && App.Store.getMemberById ? App.Store.getMemberById(ev.memberId) : null;
+      var mName = m ? App.formatMemberName(m) : 'Aluno';
+      var school = m ? (m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '';
+      var curYear = m ? (m.curricularYear || App.CONFIG.DEFAULT_STUDENT_YEAR) : '';
+      var jury = [ev.juryMember1, ev.juryMember2, ev.juryMember3].filter(Boolean).join('; ');
+      var desc = [
+        'Aluno: ' + mName + (m ? ' (' + school + (curYear ? ' · ' + curYear : '') + ' · ' + m.sector + ')' : ''),
+        ev.subject ? 'Designação: ' + ev.subject : '',
+        jury ? 'Júri: ' + jury : '',
+        (ev.score !== null && ev.score !== undefined && ev.score !== '') ? ('Classificação: ' + App.formatScorePT(ev.score) + ' / 20') : 'Estado: Agendada',
+        ev.notes ? 'Notas: ' + ev.notes : ''
+      ].filter(Boolean);
+      events.push({
+        uid: 'stu-eval-' + (ev.id || App.uuid()) + '@gestao-pessoas',
+        startDate: ev.evaluationDate,
+        endDate: ev.evaluationDate,
+        summary: 'Avaliação (Aluno): ' + mName + (ev.subject ? ' — ' + ev.subject : ''),
+        description: desc.join('\n'),
+        categories: 'Avaliação,Aluno',
+        status: (ev.score !== null && ev.score !== undefined && ev.score !== '') ? 'CONFIRMED' : 'TENTATIVE'
+      });
+    });
+    return buildCalendar(events, calName || 'Avaliações de Alunos — Gestão de Pessoas');
+  }
+
+  function exportStudentEvaluationsICS(evaluations, filename, calName) {
+    var ics = buildStudentEvaluationsICS(evaluations, calName);
+    downloadIcs(filename || ('avaliacoes_alunos_' + D.todayISO() + '.ics'), ics);
+    return ics;
+  }
+
   App.IcsExport = {
     buildCalendar: buildCalendar,
     buildAbsencesICS: buildAbsencesICS,
     exportAbsencesICS: exportAbsencesICS,
     buildInternEventsICS: buildInternEventsICS,
-    exportInternEventsICS: exportInternEventsICS
+    exportInternEventsICS: exportInternEventsICS,
+    buildStudentEvaluationsICS: buildStudentEvaluationsICS,
+    exportStudentEvaluationsICS: exportStudentEvaluationsICS
   };
 })(window);

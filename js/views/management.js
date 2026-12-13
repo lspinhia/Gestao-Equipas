@@ -300,8 +300,10 @@
         if (medLines.length) idHtml = medLines.join('<br>');
       } else if (App.isStudentCategory(m.category)) {
         var schoolTxt = (m.medicalSchool || '').trim() || App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
-        idHtml = '<strong>' + App.escapeHtml(schoolTxt) + '</strong>' +
-          (m.studentNumber ? '<br><small style="color:var(--text-light);">Nº ' + App.escapeHtml(m.studentNumber) + '</small>' : '');
+        var yearTxt = (m.curricularYear || '').trim();
+        var stuLines = ['<strong>' + App.escapeHtml(schoolTxt) + '</strong>' + (yearTxt ? ' <small style="color:var(--text-muted);">(' + App.escapeHtml(yearTxt) + ')</small>' : '')];
+        if (m.studentNumber) stuLines.push('<small style="color:var(--text-light);">Nº ' + App.escapeHtml(m.studentNumber) + '</small>');
+        idHtml = stuLines.join('<br>');
       }
       return (
         '<tr style="' + (m.active === false ? 'opacity:0.55;' : '') + '">' +
@@ -365,8 +367,11 @@
     var year = D.parseISO(D.todayISO()).getFullYear();
     var cloudCfg = App.Cloud.loadSavedConfig() || { url: '', anonKey: '' };
 
-    // Regras de cobertura mínima
-    var ruleColumns = App.CONFIG.CATEGORIES.map(function (c) { return c.id; }).concat(['TOTAL']);
+    // Regras de cobertura mínima (exclui a categoria Aluno)
+    var ruleColumns = App.CONFIG.CATEGORIES
+      .filter(function (c) { return !App.isStudentCategory(c.id); })
+      .map(function (c) { return c.id; })
+      .concat(['TOTAL']);
     var ruleHeaders = ruleColumns.map(function (c) {
       var lbl = c === 'TOTAL' ? 'Mín. Total' : App.getCategoryMeta(c).short;
       var tip = c === 'TOTAL'
@@ -846,7 +851,7 @@
       expCsv.addEventListener('click', function () {
         var year = D.parseISO(D.todayISO()).getFullYear();
         var members = getFilteredTeamMembers(teamFilters);
-        var headers = ['Título', 'Nome', 'Email', 'Sector', 'Categoria', 'Nº Mecanográfico', 'Nº OM', 'Faculdade Origem', 'Nº Aluno', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas', 'Disponíveis', 'Estado'];
+        var headers = ['Título', 'Nome', 'Email', 'Sector', 'Categoria', 'Nº Mecanográfico', 'Nº OM', 'Faculdade Origem', 'Ano Curricular', 'Nº Aluno', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas', 'Disponíveis', 'Estado'];
         var rows = members.map(function (m) {
           var roleMeta = App.CONFIG.ROLES[m.role] || App.CONFIG.ROLES.membro;
           var vac = App.Store.getMemberVacationBalance(m.id, year);
@@ -861,6 +866,7 @@
             isMed ? (m.mecanografico || '') : '',
             isMed ? (m.omNumber || '') : '',
             isStu ? (m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '',
+            isStu ? (m.curricularYear || App.CONFIG.DEFAULT_STUDENT_YEAR) : '',
             isStu ? (m.studentNumber || '') : '',
             m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
             roleMeta.label,

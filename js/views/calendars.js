@@ -1288,10 +1288,13 @@
       }
       alerts.upcomingEvaluations.slice(0, 4).forEach(function (ev) {
         var m = App.Store.getMemberById(ev.memberId);
-        var mName = m ? App.formatMemberName(m) : 'Interno';
+        var isStu = ev.evaluationKind === 'student' || App.isStudentMember(m);
+        var mName = m ? App.formatMemberName(m) : (isStu ? 'Aluno' : 'Interno');
+        var jumpAttr = isStu ? 'data-jump-student-evals="1"' : 'data-jump-intern-evals="1"';
+        var titleAttr = isStu ? 'Abrir avaliações de alunos' : 'Abrir avaliações de internos';
         pills.push(
-          '<button type="button" class="alert-pill-btn info" data-jump-intern-evals="1" title="Abrir avaliações de internos">' +
-          '📅 ' + D.formatDatePT(ev.evaluationDate) + ' · ' + App.escapeHtml(mName) +
+          '<button type="button" class="alert-pill-btn info" ' + jumpAttr + ' title="' + titleAttr + '">' +
+          '📅 ' + D.formatDatePT(ev.evaluationDate) + ' · ' + App.escapeHtml(mName) + (isStu ? ' (Aluno)' : '') +
           '</button>'
         );
       });
@@ -1412,6 +1415,15 @@
           App.Views.Interns.setSubTab('avaliacoes');
         }
         App.Router.navigate('internos');
+      });
+    });
+
+    container.querySelectorAll('[data-jump-student-evals]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (App.Views && App.Views.Students && App.Views.Students.setSubTab) {
+          App.Views.Students.setSubTab('avaliacoes');
+        }
+        App.Router.navigate('alunos');
       });
     });
 

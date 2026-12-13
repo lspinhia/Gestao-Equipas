@@ -553,7 +553,7 @@
   async function exportTeamXLSX(members, filtersSummary, year) {
     var wb = createWorkbook();
     var ws = wb.addWorksheet('Equipa', { views: [{ state: 'frozen', ySplit: 4 }] });
-    var headers = ['Título', 'Nome Completo', 'Email', 'Sector', 'Categoria', 'Nº Mecanográfico', 'Nº OM', 'Faculdade Origem', 'Nº Aluno', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas (' + year + ')', 'Disponíveis (' + year + ')', 'Estado'];
+    var headers = ['Título', 'Nome Completo', 'Email', 'Sector', 'Categoria', 'Nº Mecanográfico', 'Nº OM', 'Faculdade Origem', 'Ano Curricular', 'Nº Aluno', 'Especialidade', 'Função', 'Permanência Início', 'Permanência Fim', 'Plafond Férias', 'Gozadas (' + year + ')', 'Disponíveis (' + year + ')', 'Estado'];
 
     setupSheetHeader(ws, 'Lista da Equipa (' + members.length + ' membros)', filtersSummary || 'Todos os membros', headers.length);
     ws.addRow(headers);
@@ -573,6 +573,7 @@
         isMed ? (m.mecanografico || '') : '',
         isMed ? (m.omNumber || '') : '',
         isStu ? (m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '',
+        isStu ? (m.curricularYear || App.CONFIG.DEFAULT_STUDENT_YEAR) : '',
         isStu ? (m.studentNumber || '') : '',
         m.specialty || App.CONFIG.DEFAULT_SPECIALTY,
         roleMeta.label,
@@ -583,19 +584,19 @@
         vac.remainingDays,
         m.active === false ? 'Inativo' : 'Ativo'
       ]);
-      styleDataRow(row, idx % 2 === 1, [14, 15, 16]);
-      row.getCell(15).numFmt = '0.0';
+      styleDataRow(row, idx % 2 === 1, [15, 16, 17]);
       row.getCell(16).numFmt = '0.0';
+      row.getCell(17).numFmt = '0.0';
       if (roleMeta.bg && roleMeta.color) {
-        row.getCell(11).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexArgb(roleMeta.bg) } };
-        row.getCell(11).font = { name: 'Calibri', size: 10, bold: true, color: { argb: hexArgb(roleMeta.color) } };
+        row.getCell(12).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexArgb(roleMeta.bg) } };
+        row.getCell(12).font = { name: 'Calibri', size: 10, bold: true, color: { argb: hexArgb(roleMeta.color) } };
       }
       var isAct = m.active !== false;
-      row.getCell(17).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isAct ? 'FFDCFCE7' : 'FFFEE2E2' } };
-      row.getCell(17).font = { name: 'Calibri', size: 10, bold: true, color: { argb: isAct ? 'FF166534' : 'FF991B1B' } };
+      row.getCell(18).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isAct ? 'FFDCFCE7' : 'FFFEE2E2' } };
+      row.getCell(18).font = { name: 'Calibri', size: 10, bold: true, color: { argb: isAct ? 'FF166534' : 'FF991B1B' } };
     });
 
-    ws.autoFilter = { from: 'A4', to: 'Q4' };
+    ws.autoFilter = { from: 'A4', to: 'R4' };
     autoFitColumns(ws, 11, 34);
     addFooterRow(ws, headers.length);
     await downloadWorkbook(wb, 'equipa_' + D.todayISO() + '.xlsx');
@@ -707,12 +708,13 @@
       'Nº Mecanográfico',
       'Nº OM',
       'Faculdade Origem',
-      'Nº Aluno'
+      'Nº Aluno',
+      'Ano Curricular'
     ];
     ws.addRow(headers);
     styleHeaderRow(ws, 1);
 
-    var widths = [14, 30, 32, 16, 30, 34, 20, 20, 20, 16, 12, 22, 28, 30, 34, 18, 14, 22, 16];
+    var widths = [14, 30, 32, 16, 30, 34, 20, 20, 20, 16, 12, 22, 28, 30, 34, 18, 14, 22, 16, 18];
     widths.forEach(function (w, idx) {
       ws.getColumn(idx + 1).width = w;
     });
@@ -760,19 +762,20 @@
       ['Sector', 'Sim', sectors.join(', '), 'Lista suspensa disponível na coluna'],
       ['Categoria', 'Sim', categories.join(', '), 'Também aceita siglas: Esp., IFE, IFG, Aluno'],
       ['Especialidade', 'Não', 'Ex.: Medicina Interna', 'Predefinição: ' + App.CONFIG.DEFAULT_SPECIALTY],
-      ['Perfil', 'Não', roles.join(', '), 'Predefinição: Membro Clássico'],
+      ['Perfil', 'Não', roles.join(', '), 'Predefinição: Membro Clássico (Alunos: Sem Acesso)'],
       ['Permanência Início', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
       ['Permanência Fim', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Deixar vazio se elemento permanente'],
-      ['Plafond Férias', 'Não', 'Número (ex.: 22 ou 22,5)', 'Predefinição: 22'],
+      ['Plafond Férias', 'Não', 'Número (ex.: 22 ou 22,5)', 'Predefinição: 22 (Alunos: 0)'],
       ['Estado', 'Não', 'Ativo ou Inativo', 'Predefinição: Ativo'],
       ['Data Início Internato', 'Não', 'DD/MM/AAAA (ou AAAA-MM-DD)', 'Aplicável a Internos (IFE / IFG); deixar vazio nos restantes'],
-      ['Orientador', 'Não', 'Nome ou email de Especialista', 'Aplicável a Internos; deve corresponder a um Especialista da equipa'],
+      ['Orientador', 'Não', 'Nome ou email de Especialista / IFE', 'Internos: Especialista; Alunos: Especialista ou IFE'],
       ['Serviço / Hospital Origem', 'Não', 'Texto (ex.: ULS Santa Maria)', 'Aplicável a internos externos ou em mobilidade'],
-      ['Notas Formação', 'Não', 'Texto livre', 'Objetivos formativos ou observações de internato'],
+      ['Notas Formação', 'Não', 'Texto livre', 'Objetivos formativos ou observações'],
       ['Nº Mecanográfico', 'Não', 'Texto / número (ex.: 12345)', 'Aplicável a Especialista, IFE e IFG'],
       ['Nº OM', 'Não', 'Texto / número (ex.: 54321)', 'Aplicável a Especialista, IFE e IFG (Ordem dos Médicos)'],
       ['Faculdade Origem', 'Não', 'Texto (ex.: FMUL, NMS|FCM, FMUP)', 'Aplicável à categoria Aluno (predefinição: FMUL)'],
-      ['Nº Aluno', 'Não', 'Texto / número (ex.: 20261234)', 'Aplicável à categoria Aluno']
+      ['Nº Aluno', 'Não', 'Texto / número (ex.: 20261234)', 'Aplicável à categoria Aluno'],
+      ['Ano Curricular', 'Não', 'Texto (ex.: 6.º Ano)', 'Aplicável à categoria Aluno (predefinição: 6.º Ano)']
     ];
     guideRows.forEach(function (gr, idx) {
       var row = wsInfo.addRow(gr);
@@ -848,6 +851,7 @@
         else if (key === 'nº om' || key === 'no om' || key === 'n om' || key === 'om' || key === 'numero om' || key === 'cedula om') candidate.omNumber = colNumber;
         else if (key === 'faculdade origem' || key === 'faculdade de origem' || key === 'faculdade') candidate.medicalSchool = colNumber;
         else if (key === 'nº aluno' || key === 'no aluno' || key === 'n aluno' || key === 'nº de aluno' || key === 'no de aluno' || key === 'n de aluno' || key === 'numero aluno' || key === 'numero de aluno') candidate.studentNumber = colNumber;
+        else if (key === 'ano curricular' || key === 'ano curricular / uc' || key === 'ano curricular/uc' || key === 'ano aluno') candidate.curricularYear = colNumber;
       });
       if (candidate.name && candidate.sector) {
         headerRowNum = r;
@@ -902,7 +906,7 @@
     existingMembers.forEach(function (m) {
       if (m.email) existingByEmail[m.email.trim().toLowerCase()] = m;
       if (m.name) existingByName[normalizeTextKey(m.name)] = m;
-      if (m.category === 'Especialista') {
+      if (App.isStudentTutorEligible(m)) {
         if (m.email) tutorLookup[normalizeTextKey(m.email)] = m.id;
         if (m.name) tutorLookup[normalizeTextKey(m.name)] = m.id;
         tutorLookup[normalizeTextKey(App.formatMemberName(m))] = m.id;
@@ -936,6 +940,7 @@
       var rawOm = colMap.omNumber ? String(readCellRaw(dataRow.getCell(colMap.omNumber))).trim() : '';
       var rawSchool = colMap.medicalSchool ? String(readCellRaw(dataRow.getCell(colMap.medicalSchool))).trim() : '';
       var rawStuNum = colMap.studentNumber ? String(readCellRaw(dataRow.getCell(colMap.studentNumber))).trim() : '';
+      var rawCurYear = colMap.curricularYear ? String(readCellRaw(dataRow.getCell(colMap.curricularYear))).trim() : '';
 
       var isBlank = !rawTitle && !rawName && !rawEmail && !rawSector && !rawCategory;
       if (isBlank) continue;
@@ -973,7 +978,8 @@
         rowErrors.push('Categoria inválida (' + (rawCategory || 'vazio') + ')');
       }
 
-      var role = rawRole ? roleLookup[normalizeTextKey(rawRole)] : 'membro';
+      var defaultRole = category === 'Aluno' ? 'sem_acesso' : 'membro';
+      var role = rawRole ? roleLookup[normalizeTextKey(rawRole)] : defaultRole;
       if (!role) {
         rowErrors.push('Perfil inválido (' + rawRole + ')');
       }
@@ -993,7 +999,7 @@
       var internStartRes = colMap.internStartDate ? parseFlexibleDate(rawInternStart) : { ok: true, value: null };
       if (!internStartRes.ok) rowErrors.push('Início internato: ' + internStartRes.error);
 
-      var quota = 22;
+      var quota = category === 'Aluno' ? 0 : 22;
       if (rawQuota !== '' && rawQuota !== null && rawQuota !== undefined) {
         var qNum = Number(String(rawQuota).replace(',', '.'));
         if (isNaN(qNum) || qNum < 0 || qNum > 60) {
@@ -1050,6 +1056,8 @@
         medicalSchool: colMap.medicalSchool ? (App.isStudentCategory(category) ? (rawSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) : '') : undefined,
         hasStudentNumber: !!colMap.studentNumber,
         studentNumber: colMap.studentNumber ? (App.isStudentCategory(category) ? rawStuNum : '') : undefined,
+        hasCurricularYear: !!colMap.curricularYear,
+        curricularYear: colMap.curricularYear ? (App.isStudentCategory(category) ? (rawCurYear || App.CONFIG.DEFAULT_STUDENT_YEAR) : '') : undefined,
         active: isActive
       });
     }
@@ -1165,12 +1173,79 @@
     await downloadWorkbook(wb, 'internos_' + D.todayISO() + '.xlsx');
   }
 
+  // 6. XLSX Alunos e Avaliações
+  async function exportStudentsXLSX(students, evaluations, filtersSummary) {
+    var wb = createWorkbook();
+    var evalList = Array.isArray(evaluations) ? evaluations : [];
+
+    var ws1 = wb.addWorksheet('Alunos', { views: [{ state: 'frozen', ySplit: 4 }] });
+    var h1 = ['Nome', 'Email', 'Nº Aluno', 'Faculdade', 'Ano Curricular', 'Sector', 'Tutor', 'Permanência Início', 'Permanência Fim', 'Observações'];
+    setupSheetHeader(ws1, 'Lista de Alunos (' + students.length + ')', filtersSummary || 'Todos os alunos', h1.length);
+    ws1.addRow(h1);
+    styleHeaderRow(ws1, 4);
+
+    students.forEach(function (m, idx) {
+      var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
+      var row = ws1.addRow([
+        App.formatMemberName(m),
+        m.email || '',
+        m.studentNumber || '',
+        m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL,
+        m.curricularYear || App.CONFIG.DEFAULT_STUDENT_YEAR,
+        m.sector,
+        tutor ? App.formatMemberName(tutor) : '',
+        m.stayStartDate ? D.formatDatePT(m.stayStartDate) : 'Permanente',
+        m.stayEndDate ? D.formatDatePT(m.stayEndDate) : 'Permanente',
+        m.trainingNotes || ''
+      ]);
+      styleDataRow(row, idx % 2 === 1, []);
+    });
+    ws1.autoFilter = { from: 'A4', to: 'J4' };
+    autoFitColumns(ws1, 12, 34);
+    addFooterRow(ws1, h1.length);
+
+    var ws2 = wb.addWorksheet('Avaliações', { views: [{ state: 'frozen', ySplit: 4 }] });
+    var h2 = ['Aluno', 'Faculdade', 'Ano Curricular', 'Sector', 'Designação', 'Data Avaliação', 'Júri 1', 'Júri 2', 'Júri 3', 'Classificação (0-20)', 'Observações'];
+    setupSheetHeader(ws2, 'Avaliações de Alunos', filtersSummary || '', h2.length);
+    ws2.addRow(h2);
+    styleHeaderRow(ws2, 4);
+
+    var stuMap = {};
+    students.forEach(function (m) { stuMap[m.id] = m; });
+    evalList.filter(function (ev) { return !!stuMap[ev.memberId]; }).forEach(function (ev, idx) {
+      var m = stuMap[ev.memberId];
+      var row = ws2.addRow([
+        App.formatMemberName(m),
+        m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL,
+        m.curricularYear || App.CONFIG.DEFAULT_STUDENT_YEAR,
+        m.sector,
+        ev.subject || '',
+        D.formatDatePT(ev.evaluationDate),
+        ev.juryMember1 || '',
+        ev.juryMember2 || '',
+        ev.juryMember3 || '',
+        (ev.score !== null && ev.score !== undefined) ? Number(ev.score) : 'Agendada',
+        ev.notes || ''
+      ]);
+      styleDataRow(row, idx % 2 === 1, [10]);
+      if (ev.score !== null && ev.score !== undefined) {
+        row.getCell(10).numFmt = '0.0';
+      }
+    });
+    ws2.autoFilter = { from: 'A4', to: 'K4' };
+    autoFitColumns(ws2, 12, 32);
+    addFooterRow(ws2, h2.length);
+
+    await downloadWorkbook(wb, 'alunos_' + D.todayISO() + '.xlsx');
+  }
+
   App.XlsxExport = {
     exportListXLSX: exportListXLSX,
     exportMonthlySummaryXLSX: exportMonthlySummaryXLSX,
     exportAnalyticsXLSX: exportAnalyticsXLSX,
     exportTeamXLSX: exportTeamXLSX,
     exportInternsXLSX: exportInternsXLSX,
+    exportStudentsXLSX: exportStudentsXLSX,
     buildTeamTemplateWorkbook: buildTeamTemplateWorkbook,
     downloadTeamTemplateXLSX: downloadTeamTemplateXLSX,
     parseTeamXLSX: parseTeamXLSX

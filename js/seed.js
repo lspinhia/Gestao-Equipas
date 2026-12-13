@@ -9,6 +9,7 @@
       absences: [],
       internRotations: [],
       internEvaluations: [],
+      studentEvaluations: [],
       coverageRules: [],
       settings: {
         customHolidays: [],

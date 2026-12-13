@@ -1367,6 +1367,75 @@
     doc.save('internos_' + D.todayISO() + '.pdf');
   }
 
+  // 10. PDF ALUNOS E AVALIAÇÕES
+  function exportStudentsPDF(students, evaluations, filtersSummary) {
+    var doc = createDoc('landscape');
+    var y = 29;
+    var fmulCount = students.filter(function (m) {
+      return ((m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL).trim()) === 'FMUL';
+    }).length;
+    var evalList = Array.isArray(evaluations) ? evaluations : [];
+    var stuIds = {};
+    students.forEach(function (m) { stuIds[m.id] = m; });
+    var filteredEvals = evalList.filter(function (ev) { return !!stuIds[ev.memberId]; });
+
+    y = drawSectionHeading(doc, y, 'Resumo de Alunos (' + students.length + ' elemento(s))');
+    doc.autoTable(Object.assign(baseTableOptions(y), {
+      head: [['Total Alunos', 'FMUL', 'Outras Faculdades', 'Avaliações Registadas']],
+      body: [[String(students.length), String(fmulCount), String(students.length - fmulCount), String(filteredEvals.length)]],
+      styles: Object.assign(baseTableOptions(y).styles, { halign: 'center', fontStyle: 'bold' })
+    }));
+
+    y = doc.lastAutoTable.finalY + 7;
+    y = drawSectionHeading(doc, y, 'Lista Nominal de Alunos');
+    var rows = students.map(function (m) {
+      var tutor = m.tutorId ? App.Store.getMemberById(m.tutorId) : null;
+      var stay = (m.stayStartDate || m.stayEndDate)
+        ? ((m.stayStartDate ? D.formatDatePT(m.stayStartDate) : '...') + ' a ' + (m.stayEndDate ? D.formatDatePT(m.stayEndDate) : '...'))
+        : 'Permanente';
+      return [
+        safePdfText(App.formatMemberName(m)),
+        safePdfText(m.studentNumber || '-'),
+        safePdfText(m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL),
+        safePdfText(m.curricularYear || App.CONFIG.DEFAULT_STUDENT_YEAR),
+        safePdfText(m.sector),
+        safePdfText(tutor ? App.formatMemberName(tutor) : '-'),
+        safePdfText(stay),
+        safePdfText(m.trainingNotes || '-')
+      ];
+    });
+    doc.autoTable(Object.assign(baseTableOptions(y), {
+      head: [['Nome', 'Nº Aluno', 'Faculdade', 'Ano Curricular', 'Sector', 'Tutor', 'Permanência', 'Observações']],
+      body: rows.length ? rows : [['Sem alunos para os filtros selecionados', '', '', '', '', '', '', '']],
+      styles: Object.assign(baseTableOptions(y).styles, { fontSize: 7 })
+    }));
+
+    if (filteredEvals.length > 0) {
+      doc.addPage();
+      y = drawSectionHeading(doc, 29, 'Avaliações de Alunos');
+      var evalRows = filteredEvals.map(function (ev) {
+        var m = stuIds[ev.memberId];
+        var jury = [ev.juryMember1, ev.juryMember2, ev.juryMember3].filter(Boolean).join('; ');
+        return [
+          safePdfText(App.formatMemberName(m)),
+          safePdfText((m.medicalSchool || App.CONFIG.DEFAULT_MEDICAL_SCHOOL) + ' · ' + (m.curricularYear || App.CONFIG.DEFAULT_STUDENT_YEAR)),
+          safePdfText(ev.subject || '-'),
+          D.formatDatePT(ev.evaluationDate),
+          safePdfText(jury || '-'),
+          (ev.score !== null && ev.score !== undefined) ? (App.formatScorePT(ev.score) + ' / 20') : 'Agendada'
+        ];
+      });
+      doc.autoTable(Object.assign(baseTableOptions(y), {
+        head: [['Aluno', 'Faculdade / Ano', 'Designação', 'Data', 'Júri', 'Classificação']],
+        body: evalRows,
+        columnStyles: { 5: { halign: 'right', fontStyle: 'bold' } }
+      }));
+    }
+
+    stampHeaderAndFooter(doc, 'Gestão de Alunos', 'Lista de Alunos e Avaliações', filtersSummary || 'Todos os alunos');
+    doc.save('alunos_' + D.todayISO() + '.pdf');
+  }
+
   App.PdfExport = {
     exportAnnualPDF: exportAnnualPDF,
     exportMonthlyPDF: exportMonthlyPDF,
@@ -1376,6 +1445,7 @@
     exportListPDF: exportListPDF,
     exportAnalyticsPDF: exportAnalyticsPDF,
     exportTeamPDF: exportTeamPDF,
-    exportInternsPDF: exportInternsPDF
+    exportInternsPDF: exportInternsPDF,
+    exportStudentsPDF: exportStudentsPDF
   };
 })(window);

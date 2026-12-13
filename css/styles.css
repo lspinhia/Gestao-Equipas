@@ -832,6 +832,12 @@ a.btn {
   border: 1px solid rgba(180, 83, 9, 0.25);
 }
 
+.badge-role-sem_acesso {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid rgba(100, 116, 139, 0.28);
+}
+
 :root[data-theme="dark"] .badge-role-coordenador {
   background: rgba(139, 92, 246, 0.24);
   color: #ddd6fe;
@@ -860,6 +866,12 @@ a.btn {
   background: rgba(245, 158, 11, 0.22);
   color: #fde68a;
   border-color: rgba(251, 191, 36, 0.35);
+}
+
+:root[data-theme="dark"] .badge-role-sem_acesso {
+  background: rgba(100, 116, 139, 0.24);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.35);
 }
 
 .badge-status-aprovada {

@@ -85,6 +85,7 @@
       omNumber: row.om_number || '',
       medicalSchool: row.medical_school || '',
       studentNumber: row.student_number || '',
+      curricularYear: row.curricular_year || '',
       role: row.role,
       vacationQuota: Number(row.vacation_quota != null ? row.vacation_quota : 22),
       stayStartDate: row.stay_start_date || null,
@@ -112,6 +113,7 @@
       om_number: m.omNumber || '',
       medical_school: m.medicalSchool || '',
       student_number: m.studentNumber || '',
+      curricular_year: m.curricularYear || '',
       role: m.role,
       vacation_quota: Number(m.vacationQuota != null ? m.vacationQuota : 22),
       stay_start_date: m.stayStartDate || null,
@@ -177,6 +179,34 @@
       evaluation_type: ev.evaluationType,
       residency_year: ev.residencyYear || '',
       rotation_id: ev.rotationId || null,
+      subject: ev.subject || '',
+      evaluation_date: ev.evaluationDate,
+      jury_member_1: ev.juryMember1 || '',
+      jury_member_2: ev.juryMember2 || '',
+      jury_member_3: ev.juryMember3 || '',
+      score: (ev.score !== null && ev.score !== undefined && ev.score !== '') ? Number(ev.score) : null,
+      notes: ev.notes || ''
+    };
+  }
+
+  function mapStudentEvaluationFromDb(row) {
+    return {
+      id: row.id,
+      memberId: row.member_id,
+      subject: row.subject || '',
+      evaluationDate: row.evaluation_date,
+      juryMember1: row.jury_member_1 || '',
+      juryMember2: row.jury_member_2 || '',
+      juryMember3: row.jury_member_3 || '',
+      score: row.score != null ? Number(row.score) : null,
+      notes: row.notes || ''
+    };
+  }
+
+  function mapStudentEvaluationToDb(ev) {
+    return {
+      id: ev.id,
+      member_id: ev.memberId,
       subject: ev.subject || '',
       evaluation_date: ev.evaluationDate,
       jury_member_1: ev.juryMember1 || '',
@@ -326,7 +356,8 @@
       sb.rpc('get_anonymous_aggregates').then(function (r) { return r; }, function () { return { data: null }; }),
       sb.from('intern_rotations').select('*').order('start_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; }),
       sb.from('intern_evaluations').select('*').order('evaluation_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; }),
-      sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200).then(function (r) { return r; }, function () { return { data: [] }; })
+      sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200).then(function (r) { return r; }, function () { return { data: [] }; }),
+      sb.from('student_evaluations').select('*').order('evaluation_date', { ascending: false }).then(function (r) { return r; }, function () { return { data: [] }; })
     ]);
 
     for (var i = 0; i < 4; i++) {
@@ -338,11 +369,13 @@
     var rotationsRows = (results[5] && !results[5].error && Array.isArray(results[5].data)) ? results[5].data : [];
     var evaluationsRows = (results[6] && !results[6].error && Array.isArray(results[6].data)) ? results[6].data : [];
     var auditRows = (results[7] && !results[7].error && Array.isArray(results[7].data)) ? results[7].data : [];
+    var studentEvalsRows = (results[8] && !results[8].error && Array.isArray(results[8].data)) ? results[8].data : [];
     return {
       members: (results[0].data || []).map(mapMemberFromDb),
       absences: (results[1].data || []).map(mapAbsenceFromDb),
       internRotations: rotationsRows.map(mapRotationFromDb),
       internEvaluations: evaluationsRows.map(mapEvaluationFromDb),
+      studentEvaluations: studentEvalsRows.map(mapStudentEvaluationFromDb),
       auditLogs: auditRows.map(mapAuditFromDb),
       anonMembers: Array.isArray(anonData.members) ? anonData.members : [],
       anonAbsences: Array.isArray(anonData.absences) ? anonData.absences : [],
@@ -415,6 +448,19 @@
     if (res.error) throw res.error;
   }
 
+  async function upsertStudentEvaluation(evaluation) {
+    var sb = getClient();
+    var res = await sb.from('student_evaluations').upsert(mapStudentEvaluationToDb(evaluation)).select().single();
+    if (res.error) throw res.error;
+    return mapStudentEvaluationFromDb(res.data);
+  }
+
+  async function deleteStudentEvaluation(id) {
+    var sb = getClient();
+    var res = await sb.from('student_evaluations').delete().eq('id', id);
+    if (res.error) throw res.error;
+  }
+
   async function upsertCoverageRule(rule) {
     var sb = getClient();
     var res = await sb.from('coverage_rules').upsert(mapRuleToDb(rule)).select().single();
@@ -468,6 +514,10 @@
       var r5 = await sb.from('intern_evaluations').upsert(localState.internEvaluations.map(mapEvaluationToDb));
       if (r5.error) throw r5.error;
     }
+    if (localState.studentEvaluations && localState.studentEvaluations.length) {
+      var r6 = await sb.from('student_evaluations').upsert(localState.studentEvaluations.map(mapStudentEvaluationToDb));
+      if (r6.error) throw r6.error;
+    }
     await saveSettings(localState.settings || { customHolidays: [], alertOnlyWorkingDays: true });
   }
 
@@ -481,6 +531,7 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'absences' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'intern_rotations' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'intern_evaluations' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'student_evaluations' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coverage_rules' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'audit_logs' }, onChange)
@@ -516,6 +567,8 @@
     deleteInternRotation: deleteInternRotation,
     upsertInternEvaluation: upsertInternEvaluation,
     deleteInternEvaluation: deleteInternEvaluation,
+    upsertStudentEvaluation: upsertStudentEvaluation,
+    deleteStudentEvaluation: deleteStudentEvaluation,
     upsertCoverageRule: upsertCoverageRule,
     insertAuditLog: insertAuditLog,
     saveSettings: saveSettings,

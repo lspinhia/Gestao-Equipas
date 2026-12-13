@@ -10,6 +10,7 @@
     aprovacoes: { title: 'Aprovações & Pedidos', subtitle: 'Gestão de pedidos pendentes e impacto na cobertura' },
     analises: { title: 'Análises', subtitle: 'Indicadores por Período, Sector, Categoria e Pessoa' },
     internos: { title: 'Internos', subtitle: 'Gestão de internos (IFE/IFG), orientadores, estágios e mapa temporal' },
+    alunos: { title: 'Alunos', subtitle: 'Gestão de alunos, tutores, avaliações e mapa temporal' },
     equipa: { title: 'Equipa', subtitle: 'Membros, sectores, categorias e plafonds de férias' },
     definicoes: { title: 'Definições & Cloud', subtitle: 'Cobertura mínima, feriados PT e partilha multi-utilizador' },
     acerca: { title: 'Acerca / About', subtitle: 'Informação da aplicação, funcionalidades, segurança e créditos' }
@@ -431,7 +432,8 @@
       { title: 'Calendários · Lista', subtitle: 'Tabela pesquisável e exportações', subView: 'lista', route: 'calendarios' },
       { title: 'Aprovações & Auditoria', subtitle: 'Pedidos pendentes e registo de alterações', route: 'aprovacoes', perm: 'approvals' },
       { title: 'Análises', subtitle: 'Indicadores e saldo de férias', route: 'analises' },
-      { title: 'Internos (IFE/IFG)', subtitle: 'Lista, estágios, avaliações e mapa temporal', route: 'internos', perm: 'interns' },
+      { id: 'internos', title: 'Internos (IFE/IFG)', subtitle: 'Lista, estágios, avaliações e mapa temporal', route: 'internos', perm: 'interns' },
+      { title: 'Alunos', subtitle: 'Lista, avaliações e mapa temporal de permanências', route: 'alunos', perm: 'students' },
       { title: 'Equipa', subtitle: 'Membros, sectores e importação XLSX', route: 'equipa' },
       { title: 'Definições & Cloud', subtitle: 'Aparência, cobertura, feriados e Supabase', route: 'definicoes' },
       { title: 'Acerca & Manual', subtitle: 'Versão, downloads Desktop e manual PDF', route: 'acerca' }
@@ -439,6 +441,7 @@
     navTargets.forEach(function (t) {
       if (t.perm === 'approvals' && !App.Store.Permissions.canViewApprovalsTab()) return;
       if (t.perm === 'interns' && !App.Store.Permissions.canViewInternsTab()) return;
+      if (t.perm === 'students' && !App.Store.Permissions.canViewStudentsTab()) return;
       if (qLow && (t.title + ' ' + t.subtitle).toLowerCase().indexOf(qLow) < 0) return;
       items.push({
         group: 'Navegação',
@@ -592,16 +595,29 @@
     document.getElementById('page-subtitle').textContent = meta.subtitle;
 
     // Nav ativa e badge de pendentes
+    var hasAccess = App.Store.Permissions.hasAppAccess();
     document.querySelectorAll('#sidebar-nav .nav-item').forEach(function (btn) {
       var r = btn.getAttribute('data-route');
       btn.classList.toggle('active', r === currentRoute);
+      if (!hasAccess) {
+        btn.classList.add('hidden');
+        return;
+      }
       if (r === 'aprovacoes') {
         btn.classList.toggle('hidden', !App.Store.Permissions.canViewApprovalsTab());
-      }
-      if (r === 'internos') {
+      } else if (r === 'internos') {
         btn.classList.toggle('hidden', !App.Store.Permissions.canViewInternsTab());
+      } else if (r === 'alunos') {
+        btn.classList.toggle('hidden', !App.Store.Permissions.canViewStudentsTab());
+      } else {
+        btn.classList.remove('hidden');
       }
     });
+
+    var quickSearchBtnEl = document.getElementById('btn-quick-search');
+    if (quickSearchBtnEl) {
+      quickSearchBtnEl.classList.toggle('hidden', !hasAccess);
+    }
 
     var pendingCount = state.absences.filter(function (a) {
       return App.Store.Permissions.canApproveAbsence(a);
@@ -680,10 +696,37 @@
     var main = document.getElementById('main-content');
     if (!main) return;
 
+    if (!App.Store.Permissions.hasAppAccess()) {
+      updateChrome();
+      var stateNow = App.Store.getState();
+      var isCloudNoAccess = stateNow.mode === 'cloud';
+      main.innerHTML = (
+        '<div class="card" style="max-width:560px;margin:24px auto;">' +
+        '  <div class="card-header"><h3 class="card-title">Sem Acesso à Aplicação</h3><span class="badge badge-role-sem_acesso">Sem Acesso</span></div>' +
+        '  <p style="margin:0 0 12px;color:var(--text-muted);font-size:14px;line-height:1.55;">' +
+        '    A sua conta está configurada com o perfil <strong>Sem Acesso</strong> (ou ainda não foi associada a um membro autorizado pelo Coordenador).' +
+        '  </p>' +
+        (isCloudNoAccess ? '<button type="button" class="btn btn-danger btn-sm" id="btn-no-access-logout">Terminar Sessão Cloud</button>' : '') +
+        '</div>'
+      );
+      var outBtn = main.querySelector('#btn-no-access-logout');
+      if (outBtn) {
+        outBtn.addEventListener('click', async function () {
+          await App.Cloud.signOut();
+          App.Store.deactivateCloud();
+          App.UI.toast('Sessão terminada.', 'info');
+        });
+      }
+      return;
+    }
+
     if (currentRoute === 'aprovacoes' && !App.Store.Permissions.canViewApprovalsTab()) {
       currentRoute = 'calendarios';
     }
     if (currentRoute === 'internos' && !App.Store.Permissions.canViewInternsTab()) {
+      currentRoute = 'calendarios';
+    }
+    if (currentRoute === 'alunos' && !App.Store.Permissions.canViewStudentsTab()) {
       currentRoute = 'calendarios';
     }
 
@@ -693,6 +736,7 @@
     if (currentRoute === 'aprovacoes') viewModule = App.Views.Approvals;
     else if (currentRoute === 'analises') viewModule = App.Views.Analytics;
     else if (currentRoute === 'internos') viewModule = App.Views.Interns;
+    else if (currentRoute === 'alunos') viewModule = App.Views.Students;
     else if (currentRoute === 'equipa') viewModule = App.Views.Team;
     else if (currentRoute === 'definicoes') viewModule = App.Views.Settings;
     else if (currentRoute === 'acerca') viewModule = App.Views.About;

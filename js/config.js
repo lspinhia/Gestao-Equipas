@@ -5,7 +5,7 @@
 
   App.CONFIG = {
     APP_NAME: 'Gestão de Pessoas',
-    APP_VERSION: '1.4.0',
+    APP_VERSION: '1.5.0',
     GITHUB_REPO: 'lspinhia/Gestao-Equipas',
     AUTHOR: 'Luís Santos Pinheiro',
     COPYRIGHT_YEAR: 2026,
@@ -21,6 +21,8 @@
     CALENDAR_PREFS_KEY: 'gestao_pessoas_cal_prefs_v1',
     DEFAULT_SPECIALTY: 'Medicina Interna',
     DEFAULT_MEDICAL_SCHOOL: 'FMUL',
+    DEFAULT_STUDENT_YEAR: '6.º Ano',
+    STUDENT_CURRICULAR_YEARS: ['1.º Ano', '2.º Ano', '3.º Ano', '4.º Ano', '5.º Ano', '6.º Ano', 'Outro'],
     MEDICAL_SCHOOLS: ['FMUL', 'NMS|FCM', 'FMUP', 'ICBAS', 'FMUC', 'EM-UMinho', 'FCS-UBI', 'FMC-UAlg', 'FM-UCP'],
     MEDICAL_CATEGORIES: ['Especialista', 'Interno Formação Específica', 'Interno Formação Geral'],
 
@@ -233,6 +235,14 @@
         bg: '#fef3c7',
         badgeClass: 'badge-role-consulta',
         description: 'Acesso apenas de leitura a calendários, presenças e análises do seu sector (exceto coordenadores).'
+      },
+      sem_acesso: {
+        id: 'sem_acesso',
+        label: 'Sem Acesso',
+        color: '#64748b',
+        bg: '#f1f5f9',
+        badgeClass: 'badge-role-sem_acesso',
+        description: 'Sem qualquer acesso à aplicação (nem consulta). Atribuído por defeito a Alunos.'
       }
     }
   };
@@ -263,6 +273,18 @@
     return cat === 'Aluno';
   };
 
+  App.isNoAccessRole = function (role) {
+    return role === 'sem_acesso';
+  };
+
+  App.isStudentMember = function (member) {
+    return !!(member && App.isStudentCategory(member.category));
+  };
+
+  App.isStudentTutorEligible = function (member) {
+    return !!(member && (member.category === 'Especialista' || member.category === 'Interno Formação Específica'));
+  };
+
   App.formatMemberIdentification = function (member) {
     if (!member) return '';
     if (App.isMedicalCategory(member.category)) {
@@ -274,7 +296,9 @@
     if (App.isStudentCategory(member.category)) {
       var stuParts = [];
       var school = (member.medicalSchool || '').trim() || App.CONFIG.DEFAULT_MEDICAL_SCHOOL;
+      var year = (member.curricularYear || '').trim();
       if (school) stuParts.push(school);
+      if (year) stuParts.push(year);
       if (member.studentNumber) stuParts.push('Nº ' + String(member.studentNumber).trim());
       return stuParts.join(' · ');
     }

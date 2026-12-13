@@ -614,7 +614,9 @@ function testArchivePreviousDist() {
 }
 
 async function testStudentCategoryAndMemberIds() {
-  const { sandbox } = createAppSandbox();
+  const { sandbox, load } = createAppSandbox();
+  load('js/views/internos.js');
+  load('js/views/alunos.js');
   const App = sandbox.App;
   App.Cloud.loadSavedConfig = function () { return null; };
   App.UI = {
@@ -626,6 +628,8 @@ async function testStudentCategoryAndMemberIds() {
 
   assert(App.CONFIG.CATEGORIES.some(function (c) { return c.id === 'Aluno'; }), 'Aluno category must exist in CONFIG.CATEGORIES');
   assert.strictEqual(App.CONFIG.DEFAULT_MEDICAL_SCHOOL, 'FMUL', 'Default medical school must be FMUL');
+  assert.strictEqual(App.CONFIG.DEFAULT_STUDENT_YEAR, '6.º Ano', 'Default curricular year must be 6.º Ano');
+  assert(!!App.CONFIG.ROLES.sem_acesso, 'sem_acesso role must exist in CONFIG.ROLES');
 
   await App.Store.saveMember({
     id: 'coord-1',
@@ -673,10 +677,11 @@ async function testStudentCategoryAndMemberIds() {
     sector: '1-D',
     category: 'Aluno',
     specialty: 'Não aplicável / Outra',
-    role: 'consulta',
+    role: 'sem_acesso',
     mecanografico: '98765',
     omNumber: '87654',
     studentNumber: '20260042',
+    tutorId: 'ife-1',
     vacationQuota: 0
   });
   App.Store.setDemoUser('coord-1');
@@ -689,21 +694,101 @@ async function testStudentCategoryAndMemberIds() {
 
   const stu = App.Store.getMemberById('stu-1');
   assert.strictEqual(stu.medicalSchool, 'FMUL', 'Aluno without explicit school should default to FMUL');
+  assert.strictEqual(stu.curricularYear, '6.º Ano', 'Aluno without explicit curricularYear should default to 6.º Ano');
   assert.strictEqual(stu.studentNumber, '20260042', 'Aluno should persist studentNumber');
   assert.strictEqual(stu.mecanografico, '', 'Aluno should clear mecanografico');
   assert.strictEqual(stu.omNumber, '', 'Aluno should clear omNumber');
+  assert.strictEqual(stu.tutorId, 'ife-1', 'Aluno should allow IFE as clinical tutor');
 
-  const snap = App.Store.getDaySnapshot('2026-07-15');
-  assert.strictEqual(snap.categoryTotals['Aluno'].total, 1, 'Day snapshot should count Aluno category');
+  // Verify sem_acesso completely blocks app access and permissions
+  App.Store.setDemoUser('stu-1');
+  assert.strictEqual(App.Store.Permissions.hasAppAccess(), false, 'sem_acesso must have hasAppAccess() === false');
+  assert.strictEqual(App.Store.Permissions.canViewSector('1-D'), false, 'sem_acesso must not view any sector');
+  assert.strictEqual(App.Store.Permissions.getVisibleSectors().length, 0, 'sem_acesso must have 0 visible sectors');
+  assert.strictEqual(App.Store.Permissions.canViewMember(stu), false, 'sem_acesso must not view members');
+  assert.strictEqual(App.Store.Permissions.canViewStudentsTab(), false, 'sem_acesso must not view Alunos tab');
+  assert.strictEqual(App.Store.Permissions.canViewInternsTab(), false, 'sem_acesso must not view Internos tab');
+  assert.strictEqual(App.Store.Permissions.canCreateAbsence(), false, 'sem_acesso must not create absences');
+  App.Store.setDemoUser('coord-1');
+
+  // Coverage alerts must exclude Alunos (neither category rule nor TOTAL)
+  // Sector 1-D has 1 Especialista + 1 IFE + 1 Aluno (= 2 non-student, 3 in 1-D; 4 total across sectors)
+  await App.Store.saveCoverageRule('1-D', 'TOTAL', 3);
+  const snapBeforeAbs = App.Store.getDaySnapshot('2026-07-15');
+  assert.strictEqual(snapBeforeAbs.categoryTotals['Aluno'].total, 1, 'Day snapshot should still count Aluno category');
+  assert.strictEqual(snapBeforeAbs.totals.presentFTE, 4, 'Day snapshot TOTAL presentFTE still includes Aluno');
+  assert(
+    snapBeforeAbs.coverageAlerts.some(function (al) { return al.sector === '1-D' && al.category === 'TOTAL' && al.actualPresent === 2; }),
+    'Coverage alert for TOTAL=3 must count only 2 non-student members (excluding Aluno)'
+  );
+  // Set TOTAL=2 -> now 1-D has 2 non-student members, even if Aluno is absent, no TOTAL alert!
+  await App.Store.saveCoverageRule('1-D', 'TOTAL', 2);
+  await App.Store.saveAbsence({
+    memberId: 'stu-1',
+    startDate: '2026-07-15',
+    endDate: '2026-07-15',
+    period: 'full',
+    reason: 'Outro',
+    status: 'aprovada'
+  });
+  const snapStuAbs = App.Store.getDaySnapshot('2026-07-15');
+  assert.strictEqual(snapStuAbs.coverageAlerts.length, 0, 'Absent Aluno must not trigger TOTAL coverage alert');
+  assert.strictEqual(snapStuAbs.totals.presentFTE, 3, 'Calendars day snapshot still reflects absent Aluno');
+
   const analytics = App.Store.computeAnalytics('2026-07-01', '2026-07-31');
   assert(analytics.byCategory.some(function (c) { return c.category === 'Aluno' && c.membersCount === 1; }), 'Analytics should include Aluno category');
 
   const settingsHtml = App.Views.Settings.render();
-  assert(settingsHtml.indexOf('data-rule-cat="Aluno"') >= 0, 'Settings coverage matrix should include Aluno column');
+  assert(settingsHtml.indexOf('data-rule-cat="Aluno"') === -1, 'Settings coverage matrix must NOT include Aluno column');
 
   const teamHtml = App.Views.Team.render();
   assert(teamHtml.indexOf('11223') >= 0 && teamHtml.indexOf('55443') >= 0, 'Team table should show Mec. and OM numbers');
-  assert(teamHtml.indexOf('FMUL') >= 0 && teamHtml.indexOf('20260042') >= 0, 'Team table should show FMUL and student number');
+  assert(teamHtml.indexOf('FMUL') >= 0 && teamHtml.indexOf('6.º Ano') >= 0 && teamHtml.indexOf('20260042') >= 0, 'Team table should show FMUL, curricular year, and student number');
+
+  // Simplified student evaluations (0-20 scale) + cross-evaluation conflicts with Internos + Upcoming Alerts
+  const evalDate = sandbox.App.Dates.addDaysISO(sandbox.App.Dates.todayISO(), 5);
+  await App.Store.saveInternEvaluation({
+    id: 'int-ev-1',
+    memberId: 'ife-1',
+    evaluationType: 'anual',
+    residencyYear: '1.º Ano',
+    subject: 'Avaliação 1.º Ano',
+    evaluationDate: evalDate,
+    juryMember1: 'Dr. João Especialista',
+    score: null
+  });
+  let badScoreErr = null;
+  try {
+    await App.Store.saveStudentEvaluation({ memberId: 'stu-1', evaluationDate: evalDate, score: '20.5' });
+  } catch (e) { badScoreErr = e; }
+  assert(badScoreErr, 'Student evaluation should reject score > 20');
+
+  const stuEv = await App.Store.saveStudentEvaluation({
+    id: 'stu-ev-1',
+    memberId: 'stu-1',
+    subject: 'Prova Clínica Final',
+    evaluationDate: evalDate,
+    juryMember1: 'Dr. João Especialista',
+    score: '0'
+  });
+  assert.strictEqual(stuEv.score, 0, 'Student evaluation should allow 0.0 score');
+  const stuConflict = App.Store.getEvaluationConflicts(stuEv);
+  assert.strictEqual(stuConflict.hasSameDay, true, 'Student evaluation should detect same-day Intern evaluation');
+  assert.strictEqual(stuConflict.hasJuryConflict, true, 'Student evaluation should detect shared jury with Intern evaluation');
+
+  const upcoming = App.Store.getUpcomingAlerts({ evalDaysAhead: 30, covDaysAhead: 14 });
+  assert(upcoming.upcomingEvaluations.some(function (u) { return u.id === 'stu-ev-1' && u.evaluationKind === 'student'; }), 'Upcoming alerts should include scheduled Student evaluations');
+
+  // Alunos view renders all 3 sub-tabs (Lista, Avaliações, Mapa Temporal)
+  App.Views.Students.setSubTab('lista');
+  const stuListHtml = App.Views.Students.render();
+  assert(stuListHtml.indexOf('Beatriz Estudante') >= 0 && stuListHtml.indexOf('FMUL') >= 0 && stuListHtml.indexOf('6.º Ano') >= 0, 'Alunos Lista should render student details');
+  App.Views.Students.setSubTab('avaliacoes');
+  const stuEvalHtml = App.Views.Students.render();
+  assert(stuEvalHtml.indexOf('Prova Clínica Final') >= 0 && stuEvalHtml.indexOf('Júri em comum') >= 0, 'Alunos Avaliações should render evaluation and cross-jury badge');
+  App.Views.Students.setSubTab('mapa');
+  const stuGanttHtml = App.Views.Students.render();
+  assert(stuGanttHtml.indexOf('Mapa Temporal de Alunos') >= 0 && stuGanttHtml.indexOf('Total Alunos') >= 0, 'Alunos Mapa Temporal should render Gantt table');
 
   // Real ExcelJS round-trip test in single Node realm (avoids vm cross-realm Array mismatch with exceljs.min.js)
   const xlsxRoundTripScript = `
@@ -720,9 +805,9 @@ async function testStudentCategoryAndMemberIds() {
       const tplWb = App.XlsxExport.buildTeamTemplateWorkbook();
       const wsEq = tplWb.getWorksheet('Equipa');
       const hdrs = wsEq.getRow(1).values.slice(1);
-      assert(hdrs.indexOf('Nº Mecanográfico') >= 0 && hdrs.indexOf('Nº OM') >= 0 && hdrs.indexOf('Faculdade Origem') >= 0 && hdrs.indexOf('Nº Aluno') >= 0, 'Template headers must include new identification columns');
-      wsEq.addRow(['Dr.', 'Carlos Novo', 'carlos@hosp.pt', '2-A', 'Especialista', 'Medicina Interna', 'Membro Clássico', '', '', 22, 'Ativo', '', '', '', '', '99881', '61234', '', '']);
-      wsEq.addRow(['Aluno(a)', 'Rita Nova', 'rita@edu.pt', '2-A', 'Aluno', 'Não aplicável / Outra', 'Consulta', '', '', 0, 'Ativo', '', '', '', '', '', '', '', '20269911']);
+      assert(hdrs.indexOf('Nº Mecanográfico') >= 0 && hdrs.indexOf('Nº OM') >= 0 && hdrs.indexOf('Faculdade Origem') >= 0 && hdrs.indexOf('Nº Aluno') >= 0 && hdrs.indexOf('Ano Curricular') >= 0, 'Template headers must include all identification columns');
+      wsEq.addRow(['Dr.', 'Carlos Novo', 'carlos@hosp.pt', '2-A', 'Especialista', 'Medicina Interna', 'Membro Clássico', '', '', 22, 'Ativo', '', '', '', '', '99881', '61234', '', '', '']);
+      wsEq.addRow(['Aluno(a)', 'Rita Nova', 'rita@edu.pt', '2-A', 'Aluno', 'Não aplicável / Outra', '', '', '', '', 'Ativo', '', '', '', '', '', '', '', '20269911', '']);
       const tplBuf = await tplWb.xlsx.writeBuffer();
       const parsedNew = await App.XlsxExport.parseTeamXLSX(tplBuf);
 
@@ -744,22 +829,24 @@ async function testStudentCategoryAndMemberIds() {
   assert.strictEqual(parsedNew.valid[0].mecanografico, '99881');
   assert.strictEqual(parsedNew.valid[0].omNumber, '61234');
   assert.strictEqual(parsedNew.valid[1].category, 'Aluno');
+  assert.strictEqual(parsedNew.valid[1].role, 'sem_acesso', 'Blank role on imported Aluno must default to sem_acesso');
+  assert.strictEqual(parsedNew.valid[1].vacationQuota, 0, 'Blank vacationQuota on imported Aluno must default to 0');
   assert.strictEqual(parsedNew.valid[1].medicalSchool, 'FMUL', 'Blank school on imported Aluno must default to FMUL');
+  assert.strictEqual(parsedNew.valid[1].curricularYear, '6.º Ano', 'Blank curricularYear on imported Aluno must default to 6.º Ano');
   assert.strictEqual(parsedNew.valid[1].studentNumber, '20269911');
 
   await App.Store.importTeamMembers(parsedNew.valid);
   const importedStu = App.Store.getState().members.find(function (m) { return m.email === 'rita@edu.pt'; });
-  assert(importedStu && importedStu.medicalSchool === 'FMUL' && importedStu.studentNumber === '20269911');
+  assert(importedStu && importedStu.role === 'sem_acesso' && importedStu.medicalSchool === 'FMUL' && importedStu.curricularYear === '6.º Ano' && importedStu.studentNumber === '20269911');
 
   assert.strictEqual(parsedLegacy.errors.length, 0);
-  // Pre-seed id match just like store importTeamMembers expects
   parsedLegacy.valid[0].id = 'coord-1';
   await App.Store.importTeamMembers(parsedLegacy.valid);
   const espAfterLegacy = App.Store.getMemberById('coord-1');
   assert.strictEqual(espAfterLegacy.mecanografico, '11223', 'Legacy XLSX import without ID columns must preserve mecanografico');
   assert.strictEqual(espAfterLegacy.omNumber, '55443', 'Legacy XLSX import without ID columns must preserve omNumber');
 
-  // Run Team/Interns XLSX + PDF + Daily PDF exports cleanly
+  // Run Team/Interns/Students XLSX + PDF + Daily PDF + Student ICS exports cleanly
   sandbox.ExcelJS = {
     Workbook: function () {
       this.addWorksheet = function (name) {
@@ -795,6 +882,11 @@ async function testStudentCategoryAndMemberIds() {
   await App.XlsxExport.exportTeamXLSX(teamMembers, 'Todos', 2026);
   const internsOnly = App.Store.getInterns();
   await App.XlsxExport.exportInternsXLSX(internsOnly, [], [], 'Todos', 2026);
+  const studentsOnly = App.Store.getStudents();
+  await App.XlsxExport.exportStudentsXLSX(studentsOnly, [stuEv], 'Todos');
+
+  const stuIcs = App.IcsExport.buildStudentEvaluationsICS([stuEv], 'Avaliações Alunos');
+  assert(stuIcs.indexOf('Avaliação (Aluno):') >= 0 && stuIcs.indexOf('Prova Clínica Final') >= 0, 'Student ICS should export evaluation event');
 
   const savedPdfs = [];
   const JsPdfCtor = (sandbox.jspdf && sandbox.jspdf.jsPDF) || sandbox.jsPDF;
@@ -803,8 +895,9 @@ async function testStudentCategoryAndMemberIds() {
   };
   App.PdfExport.exportTeamPDF(teamMembers, 'Todos', 2026);
   App.PdfExport.exportInternsPDF(internsOnly, [], [], 'Todos', 2026);
+  App.PdfExport.exportStudentsPDF(studentsOnly, [stuEv], 'Todos');
   App.PdfExport.exportDailyPDF('2026-07-15', {});
-  assert.strictEqual(savedPdfs.length, 3, 'Should generate Team, Interns, and Daily PDFs without errors');
+  assert.strictEqual(savedPdfs.length, 4, 'Should generate Team, Interns, Students, and Daily PDFs without errors');
   savedPdfs.forEach(function (p) { assert(p.bytes > 1000, 'PDF should be non-empty: ' + p.filename); });
 }
 
