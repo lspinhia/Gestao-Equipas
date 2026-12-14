@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, shell, screen } = require('electron');
+const { app, BrowserWindow, shell, screen, ipcMain } = require('electron');
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
@@ -154,6 +154,44 @@ async function checkForUpdates(win) {
   } catch (err) {}
 }
 
+// Cópias de segurança automáticas semanais: Documentos\Gestão de Pessoas\Backups (mantém as 12 mais recentes).
+const BACKUP_KEEP = 12;
+const BACKUP_MAX_BYTES = 50 * 1024 * 1024;
+
+function getBackupDir() {
+  return path.join(app.getPath('documents'), 'Gestão de Pessoas', 'Backups');
+}
+
+function registerBackupHandler() {
+  ipcMain.handle('backup:save', async function (_event, payload) {
+    try {
+      const rawName = path.basename(String((payload && payload.filename) || ''));
+      const content = String((payload && payload.content) || '');
+      if (!/^backup_automatico_[A-Za-z0-9_-]+\.json$/.test(rawName)) {
+        return { ok: false, error: 'Nome de ficheiro inválido.' };
+      }
+      if (!content || Buffer.byteLength(content, 'utf8') > BACKUP_MAX_BYTES) {
+        return { ok: false, error: 'Conteúdo da cópia de segurança inválido.' };
+      }
+      JSON.parse(content);
+      const dir = getBackupDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const target = path.join(dir, rawName);
+      fs.writeFileSync(target, content, 'utf8');
+      const files = fs.readdirSync(dir)
+        .filter(function (f) { return /^backup_automatico_.*\.json$/.test(f); })
+        .map(function (f) { return { f: f, t: fs.statSync(path.join(dir, f)).mtimeMs }; })
+        .sort(function (a, b) { return b.t - a.t; });
+      files.slice(BACKUP_KEEP).forEach(function (x) {
+        try { fs.unlinkSync(path.join(dir, x.f)); } catch (e) {}
+      });
+      return { ok: true, path: target };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  });
+}
+
 function createWindow() {
   const winState = loadWindowState();
   let lastNormalBounds = {
@@ -175,7 +213,8 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.js')
     }
   };
   if (Number.isFinite(winState.x) && Number.isFinite(winState.y)) {
@@ -221,6 +260,7 @@ function createWindow() {
 }
 
 app.whenReady().then(function () {
+  registerBackupHandler();
   createWindow();
 
   app.on('activate', function () {

@@ -134,8 +134,8 @@
   <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- Supabase JS (opcional: em modo offline sem internet a app continua a funcionar normalmente) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Supabase JS 2.120.0 (cópia local fixa em vendor/, sem dependência de servidores externos) -->
+  <script src="vendor/supabase.umd.min.js"></script>
 
   <!-- Scripts da aplicação (sem type="module" para compatibilidade total com file://) -->
   <script src="vendor/jspdf.umd.min.js"></script>
@@ -146,6 +146,7 @@
   <script src="js/seed.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/store.js"></script>
+  <script src="js/backup.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/pdf-export.js"></script>
   <script src="js/xlsx-export.js"></script>

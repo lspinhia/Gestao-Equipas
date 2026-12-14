@@ -5,7 +5,7 @@
 
   App.CONFIG = {
     APP_NAME: 'Gestão de Pessoas',
-    APP_VERSION: '1.5.1',
+    APP_VERSION: '1.6.0',
     GITHUB_REPO: 'lspinhia/Gestao-Equipas',
     // Endereço público da versão Web: destino do link de confirmação de conta
     // quando a app corre a partir de ficheiro local (App Windows / file://).

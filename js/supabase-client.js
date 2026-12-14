@@ -6,6 +6,17 @@
   var client = null;
   var activeConfig = null;
   var realtimeChannel = null;
+  var recoveryHandler = null;
+  var recoveryPending = false;
+
+  // Deteta, antes de o cliente Supabase processar o URL, se a página foi aberta
+  // a partir do link "definir nova palavra-passe" enviado por email.
+  try {
+    var initialHash = String((global.location && global.location.hash) || '');
+    if (/(^|[#&])type=recovery(&|$)/.test(initialHash)) {
+      recoveryPending = true;
+    }
+  } catch (e) { /* ignorar */ }
 
   function loadSavedConfig() {
     try {
@@ -56,6 +67,16 @@
     }
     activeConfig = cfg;
     client = global.supabase.createClient(cfg.url, cfg.anonKey);
+    try {
+      client.auth.onAuthStateChange(function (event) {
+        if (event === 'PASSWORD_RECOVERY') {
+          recoveryPending = true;
+          if (typeof recoveryHandler === 'function') {
+            setTimeout(function () { recoveryHandler(); }, 0);
+          }
+        }
+      });
+    } catch (e) { /* ignorar */ }
     return client;
   }
 
@@ -332,6 +353,9 @@
     var raw = String((err && (err.message || err.error_description)) || err || '');
     var msg = raw.toLowerCase();
     var code = String((err && err.code) || '').toLowerCase();
+    if (msg.indexOf('email_nao_registado') !== -1 || msg.indexOf('database error saving new user') !== -1 || code === 'unexpected_failure' && msg.indexOf('saving new user') !== -1) {
+      return 'Este email não está registado na equipa. Peça ao Coordenador que o adicione na aba Equipa (com este mesmo email) e tente novamente.';
+    }
     if (code === 'over_email_send_rate_limit' || msg.indexOf('email rate limit') !== -1) {
       return 'O limite de envio de emails de confirmação foi atingido. Aguarde cerca de uma hora e tente novamente, ou contacte o Coordenador.';
     }
@@ -374,6 +398,41 @@
       }
     }
     return res.data;
+  }
+
+  // Envia o email com o link para definir uma nova palavra-passe.
+  async function resetPassword(email) {
+    var sb = getClient();
+    if (!sb) throw new Error('Supabase não configurado.');
+    var redirectTo = getAuthRedirectUrl();
+    var res = await sb.auth.resetPasswordForEmail(email, redirectTo ? { redirectTo: redirectTo } : undefined);
+    if (res.error) throw res.error;
+    return true;
+  }
+
+  // Define a nova palavra-passe do utilizador com sessão de recuperação ativa.
+  async function updatePassword(newPassword) {
+    var sb = getClient();
+    if (!sb) throw new Error('Supabase não configurado.');
+    var res = await sb.auth.updateUser({ password: newPassword });
+    if (res.error) throw res.error;
+    return res.data;
+  }
+
+  function setRecoveryHandler(fn) {
+    recoveryHandler = typeof fn === 'function' ? fn : null;
+  }
+
+  // Devolve true (uma única vez) se a página foi aberta pelo link de recuperação.
+  function consumeRecoveryRedirect() {
+    if (!recoveryPending) return false;
+    recoveryPending = false;
+    try {
+      if (global.history && typeof global.history.replaceState === 'function' && global.location) {
+        global.history.replaceState(null, '', global.location.pathname + global.location.search);
+      }
+    } catch (e) { /* ignorar */ }
+    return true;
   }
 
   async function signOut() {
@@ -602,6 +661,10 @@
     signIn: signIn,
     signUp: signUp,
     translateAuthError: translateAuthError,
+    resetPassword: resetPassword,
+    updatePassword: updatePassword,
+    setRecoveryHandler: setRecoveryHandler,
+    consumeRecoveryRedirect: consumeRecoveryRedirect,
     signOut: signOut,
     claimProfile: claimProfile,
     fetchAllData: fetchAllData,

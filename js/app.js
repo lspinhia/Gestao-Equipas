@@ -980,6 +980,19 @@
     initPWA();
     initTooltips();
     App.Store.subscribe(renderMain);
-    App.Store.init();
+    if (App.Cloud && typeof App.Cloud.setRecoveryHandler === 'function') {
+      App.Cloud.setRecoveryHandler(function () {
+        if (App.Cloud.consumeRecoveryRedirect()) App.Modals.openPasswordRecoveryModal();
+      });
+    }
+    Promise.resolve(App.Store.init()).then(function () {
+      if (App.Cloud && typeof App.Cloud.consumeRecoveryRedirect === 'function' && App.Cloud.consumeRecoveryRedirect()) {
+        App.Modals.openPasswordRecoveryModal();
+        return;
+      }
+      if (App.Store.isCloudProfileLinked && !App.Store.isCloudProfileLinked()) {
+        toast('Esta conta não está associada a nenhum membro ativo da equipa. Peça ao Coordenador que confirme o seu email na aba Equipa.', 'warning', 12000);
+      }
+    }).catch(function () {});
   });
 })(window);

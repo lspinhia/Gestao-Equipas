@@ -901,6 +901,78 @@ async function testStudentCategoryAndMemberIds() {
   savedPdfs.forEach(function (p) { assert(p.bytes > 1000, 'PDF should be non-empty: ' + p.filename); });
 }
 
+
+async function testSecurityBackupAndPrivacy() {
+  // 1. Supabase library bundled locally (no external CDN) and precached
+  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  assert(!/cdn\.jsdelivr\.net|unpkg\.com/.test(indexHtml), 'index.html must not load scripts from external CDNs');
+  assert(indexHtml.includes('vendor/supabase.umd.min.js'), 'index.html must load the bundled Supabase library');
+  assert(indexHtml.indexOf('js/backup.js') > indexHtml.indexOf('js/store.js'), 'backup.js must load after store.js');
+  const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+  assert(swCode.includes("'./vendor/supabase.umd.min.js'") && swCode.includes("'./js/backup.js'"), 'sw.js must precache the bundled Supabase library and backup.js');
+  assert(fs.statSync(path.join(rootDir, 'vendor/supabase.umd.min.js')).size > 100000, 'Bundled Supabase library must exist');
+
+  // 2. Database rules: sign-up restricted to registered emails, no auto-promotion, audit stamped server-side
+  const schema = fs.readFileSync(path.join(rootDir, 'supabase/schema.sql'), 'utf8');
+  assert(/create trigger enforce_registered_signup\s+before insert on auth\.users/.test(schema), 'Sign-up trigger on auth.users required');
+  assert(/create trigger stamp_audit_log\s+before insert on public\.audit_logs/.test(schema), 'Audit stamping trigger required');
+  assert(/create table if not exists public\.audit_logs \(/.test(schema), 'audit_logs table definition must be complete');
+  assert(!/where role = 'coordenador' and user_id is not null\)\s+into v_has_coord/.test(schema), 'Auto-promotion when coordinator unlinked must be removed');
+  assert(fs.existsSync(path.join(rootDir, 'supabase/migrations/v1.6.0_seguranca.sql')), 'v1.6.0 migration file required');
+
+  // 3. Desktop preload is packaged and exposes only the backup bridge
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'desktop/package.json'), 'utf8'));
+  assert(pkg.build.files.includes('preload.js'), 'preload.js must be packaged');
+  const mainJs = fs.readFileSync(path.join(rootDir, 'desktop/main.js'), 'utf8');
+  assert(mainJs.includes("preload: path.join(__dirname, 'preload.js')") && mainJs.includes("ipcMain.handle('backup:save'"), 'Desktop backup IPC must be wired');
+
+  // 4. Friendly Portuguese auth errors and password recovery API
+  const cloudBox = createAppSandbox();
+  cloudBox.load('js/supabase-client.js');
+  const Cloud = cloudBox.sandbox.App.Cloud;
+  assert(/não está registado na equipa/.test(Cloud.translateAuthError({ message: 'Database error saving new user', code: 'unexpected_failure' })), 'Unregistered sign-up must be explained');
+  assert(/limite de envio/.test(Cloud.translateAuthError({ message: 'email rate limit exceeded', code: 'over_email_send_rate_limit' })), 'E-mail rate limit must be explained');
+  assert(/incorretos/.test(Cloud.translateAuthError({ message: 'Invalid login credentials' })), 'Invalid credentials must be explained');
+  ['resetPassword', 'updatePassword', 'setRecoveryHandler', 'consumeRecoveryRedirect'].forEach(function (fn) {
+    assert.strictEqual(typeof Cloud[fn], 'function', 'App.Cloud.' + fn + ' must exist');
+  });
+  assert.strictEqual(Cloud.consumeRecoveryRedirect(), false, 'No recovery redirect without #type=recovery');
+  const recBox = createAppSandbox();
+  recBox.sandbox.location = { href: 'https://x/#access_token=a&type=recovery', hash: '#access_token=a&type=recovery', pathname: '/', search: '' };
+  recBox.sandbox.history = { replaceState: function () {} };
+  recBox.load('js/supabase-client.js');
+  assert.strictEqual(recBox.sandbox.App.Cloud.consumeRecoveryRedirect(), true, 'Recovery link must be detected');
+  assert.strictEqual(recBox.sandbox.App.Cloud.consumeRecoveryRedirect(), false, 'Recovery link must be consumed only once');
+
+  // 5. Weekly automatic backup
+  const box = createAppSandbox();
+  box.load('js/backup.js');
+  const App = box.sandbox.App;
+  const toasts = [];
+  App.UI = { toast: function (m, t) { toasts.push([m, t]); } };
+  const saved = [];
+  box.sandbox.desktopBridge = { saveBackup: async function (name, content) { saved.push({ name, content }); return { ok: true, path: 'C:\\Docs\\' + name }; } };
+  App.Store.getState().mode = 'local';
+  if (!App.Store.getState().members.length) {
+    App.Store.getState().members.push({ id: 'm1', name: 'Teste', role: 'coordenador', sector: '1-D', active: true });
+  }
+  const first = await App.Backup.maybeRunWeekly();
+  assert(first && first.desktop, 'First weekly backup must run');
+  assert.strictEqual(saved.length, 1, 'One backup file saved');
+  assert(/^backup_automatico_local_\d{4}-\d{2}-\d{2}_\d{4}\.json$/.test(saved[0].name), 'Backup file name format');
+  assert(Array.isArray(JSON.parse(saved[0].content).members), 'Backup must be valid JSON with members');
+  assert.strictEqual(await App.Backup.maybeRunWeekly(), null, 'Backup must not repeat within 7 days');
+  const eightDaysAgo = new Date(Date.now() - 8 * 86400000).toISOString();
+  box.storage[App.Backup.META_KEY] = JSON.stringify({ local: eightDaysAgo });
+  assert(App.Backup.isDue('local'), 'Backup due after 7 days');
+  assert(await App.Backup.maybeRunWeekly(), 'Backup runs again after 7 days');
+  assert.strictEqual(App.Backup.isEligible({ mode: 'cloud', cloudProfileLinked: false, members: [] }), false, 'Unlinked cloud account must not back up');
+
+  // 6. Privacy notice in About
+  const aboutHtml = App.Views.About.render ? App.Views.About.render() : '';
+  assert(/Privacidade e Proteção de Dados Pessoais \(RGPD\)/.test(String(aboutHtml)), 'About must include the privacy notice');
+}
+
 const tests = [
   ['Version sync across config, desktop, and sw', testVersionSync],
   ['Portuguese holidays and working-day calculations', testHolidaysAndWorkingDays],
@@ -913,7 +985,8 @@ const tests = [
   ['Update banner direct links and semver comparison', testUpdateBannerAndSemver],
   ['Previous-version desktop executable archiving', testArchivePreviousDist],
   ['No native confirm/prompt dialogs and SHA256SUMS generator', testNoNativeDialogsAndGenerateChecksums],
-  ['Aluno category (FMUL default + student no.) and Mec./OM IDs across app, XLSX & PDF', testStudentCategoryAndMemberIds]
+  ['Aluno category (FMUL default + student no.) and Mec./OM IDs across app, XLSX & PDF', testStudentCategoryAndMemberIds],
+  ['Security (sign-up rules, audit, bundled SDK), weekly backup and privacy notice', testSecurityBackupAndPrivacy]
 ];
 
 (async function runAll() {
