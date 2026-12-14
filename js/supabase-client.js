@@ -315,10 +315,56 @@
     return res.data;
   }
 
+  // Endereço para onde o link do email de confirmação reencaminha o utilizador.
+  // Na versão Web usa a própria página; na App Windows (file://) usa a versão Web pública.
+  function getAuthRedirectUrl() {
+    try {
+      var loc = global.location;
+      if (loc && /^https?:$/.test(loc.protocol)) {
+        return loc.origin + loc.pathname;
+      }
+    } catch (e) { /* ignorar */ }
+    return (App.CONFIG && App.CONFIG.PUBLIC_WEB_URL) || undefined;
+  }
+
+  // Traduz os erros mais frequentes do Supabase Auth para mensagens claras em português.
+  function translateAuthError(err) {
+    var raw = String((err && (err.message || err.error_description)) || err || '');
+    var msg = raw.toLowerCase();
+    var code = String((err && err.code) || '').toLowerCase();
+    if (code === 'over_email_send_rate_limit' || msg.indexOf('email rate limit') !== -1) {
+      return 'O limite de envio de emails de confirmação foi atingido. Aguarde cerca de uma hora e tente novamente, ou contacte o Coordenador.';
+    }
+    if (code === 'over_request_rate_limit' || msg.indexOf('rate limit') !== -1 || msg.indexOf('for security purposes') !== -1) {
+      return 'Demasiadas tentativas num curto espaço de tempo. Aguarde um minuto e tente novamente.';
+    }
+    if (code === 'email_not_confirmed' || msg.indexOf('email not confirmed') !== -1) {
+      return 'O email ainda não foi confirmado. Abra o email de confirmação que recebeu (verifique também o Spam) e clique no link.';
+    }
+    if (code === 'invalid_credentials' || msg.indexOf('invalid login credentials') !== -1) {
+      return 'Email ou palavra-passe incorretos.';
+    }
+    if (code === 'user_already_exists' || msg.indexOf('already registered') !== -1) {
+      return 'Já existe uma conta com este email. Utilize o separador Entrar.';
+    }
+    if (code === 'weak_password' || msg.indexOf('password should be') !== -1) {
+      return 'A palavra-passe é demasiado fraca (mínimo 6 caracteres).';
+    }
+    if (code === 'email_address_invalid' || msg.indexOf('invalid') !== -1 && msg.indexOf('email') !== -1) {
+      return 'O endereço de email não é válido ou não é aceite.';
+    }
+    return raw || 'Erro desconhecido.';
+  }
+
   async function signUp(email, password) {
     var sb = getClient();
     if (!sb) throw new Error('Supabase não configurado.');
-    var res = await sb.auth.signUp({ email: email, password: password });
+    var redirectTo = getAuthRedirectUrl();
+    var res = await sb.auth.signUp({
+      email: email,
+      password: password,
+      options: redirectTo ? { emailRedirectTo: redirectTo } : undefined
+    });
     if (res.error) throw res.error;
     if (res.data && res.data.session) {
       try {
@@ -555,6 +601,7 @@
     getSession: getSession,
     signIn: signIn,
     signUp: signUp,
+    translateAuthError: translateAuthError,
     signOut: signOut,
     claimProfile: claimProfile,
     fetchAllData: fetchAllData,

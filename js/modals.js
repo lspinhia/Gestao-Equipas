@@ -596,13 +596,21 @@
       root.querySelector('#auth-tab-login').addEventListener('click', function () { mode = 'login'; renderBody(); });
       root.querySelector('#auth-tab-signup').addEventListener('click', function () { mode = 'signup'; renderBody(); });
       root.querySelector('#auth-cancel').addEventListener('click', closeModal);
-      root.querySelector('#auth-submit').addEventListener('click', async function () {
+      var submitBtn = root.querySelector('#auth-submit');
+      var submitting = false;
+      submitBtn.addEventListener('click', async function () {
+        // Evita pedidos (e emails de confirmação) duplicados por duplo clique.
+        if (submitting) return;
         var email = root.querySelector('#auth-email').value.trim();
         var pass = root.querySelector('#auth-pass').value;
         if (!email || !pass) {
           App.UI.toast('Preencha email e palavra-passe.', 'warning');
           return;
         }
+        submitting = true;
+        submitBtn.disabled = true;
+        var originalLabel = submitBtn.textContent;
+        submitBtn.textContent = 'A processar…';
         try {
           if (mode === 'login') {
             var res = await App.Cloud.signIn(email, pass);
@@ -617,11 +625,19 @@
               App.UI.toast('Conta criada e ligada com sucesso!', 'success');
             } else {
               closeModal();
-              App.UI.toast('Conta criada! Verifique o seu email para confirmar.', 'info');
+              App.UI.toast('Conta criada! Abra o email de confirmação (verifique também o Spam) e clique no link. Não volte a carregar em Criar Conta.', 'info');
             }
           }
         } catch (err) {
-          App.UI.toast('Erro de autenticação: ' + err.message, 'error');
+          var friendly = (App.Cloud && typeof App.Cloud.translateAuthError === 'function')
+            ? App.Cloud.translateAuthError(err)
+            : (err && err.message);
+          App.UI.toast('Erro de autenticação: ' + friendly, 'error');
+          submitting = false;
+          if (submitBtn.isConnected) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalLabel;
+          }
         }
       });
     }
