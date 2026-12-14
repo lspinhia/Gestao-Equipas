@@ -140,6 +140,13 @@ function testVersionSync() {
   assert(cfgMatch && cfgMatch[1], 'APP_VERSION must exist in js/config.js');
   assert(swMatch && Number(swMatch[1]) >= 18, 'CACHE_NAME in sw.js must be bumped');
   assert.strictEqual(cfgMatch[1], pkg.version, 'js/config.js APP_VERSION must match desktop/package.json version');
+  const relMatch = cfgCode.match(/APP_RELEASE_DATE:\s*'(\d{4})-(\d{2})-(\d{2})'/);
+  assert(relMatch, 'APP_RELEASE_DATE (YYYY-MM-DD) must exist in js/config.js');
+  const { sandbox } = createAppSandbox();
+  const text = sandbox.App.getCopyrightText();
+  assert.strictEqual(sandbox.App.CONFIG.COPYRIGHT_YEAR, Number(relMatch[1]), 'Copyright year must follow APP_RELEASE_DATE');
+  assert.strictEqual(text, '© ' + relMatch[1] + ' Luís Santos Pinheiro - desenvolvido com Antigravity e Claude Code', 'Copyright text');
+  assert(!/created with Antigravity/.test(fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8')), 'Old credit must be gone from index.html');
 }
 
 function testHolidaysAndWorkingDays() {

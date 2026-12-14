@@ -12,7 +12,7 @@ A aplicação encontra-se na versão base `1.0.0`. A partir desta versão, qualq
 
 Sempre que a versão evoluir, atualizar obrigatoriamente em conjunto:
 
-1. `js/config.js` → `APP_VERSION` (usado na interface, separador *Acerca* e exportações/manual PDF).
+1. `js/config.js` → `APP_VERSION` (usado na interface, separador *Acerca* e exportações/manual PDF) e `APP_RELEASE_DATE` (data de publicação `AAAA-MM-DD`; o ano do copyright é derivado automaticamente desta data).
 2. `desktop/package.json` → `"version"` (usado pelo `electron-builder` no nome do instalador `Gestao-de-Pessoas-Setup-<version>.exe` e nos metadados PE `FileVersion`/`ProductVersion` gravados por `desktop/after-pack.js`).
 3. `sw.js` → `CACHE_NAME` (incrementar `gestao-pessoas-v<N>` sempre que houver alterações nos ficheiros Web/PWA para garantir atualização automática dos clientes).
 
