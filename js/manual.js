@@ -270,7 +270,7 @@
       throw new Error('Plugin jsPDF-AutoTable não carregado.');
     }
 
-    var footerText = (App.getCopyrightText && App.getCopyrightText()) || '© 2026 Luís Santos Pinheiro - created with Antigravity';
+    var footerText = (App.getCopyrightText && App.getCopyrightText()) || '© 2026 Luís Santos Pinheiro - desenvolvido com Antigravity e Claude Code';
     var pageW = doc.internal.pageSize.getWidth();
     var pageH = doc.internal.pageSize.getHeight();
     var marginX = 14;

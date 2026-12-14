@@ -6,13 +6,14 @@
   App.CONFIG = {
     APP_NAME: 'Gestão de Pessoas',
     APP_VERSION: '1.6.0',
+    // Data de publicação da versão atual (AAAA-MM-DD). O ano do copyright é derivado automaticamente desta data.
+    APP_RELEASE_DATE: '2026-12-14',
     GITHUB_REPO: 'lspinhia/Gestao-Equipas',
     // Endereço público da versão Web: destino do link de confirmação de conta
     // quando a app corre a partir de ficheiro local (App Windows / file://).
     PUBLIC_WEB_URL: 'https://lspinhia.github.io/Gestao-Equipas/',
     AUTHOR: 'Luís Santos Pinheiro',
-    COPYRIGHT_YEAR: 2026,
-    COPYRIGHT_TEXT: '© 2026 Luís Santos Pinheiro - created with Antigravity',
+    COPYRIGHT_CREDIT: 'desenvolvido com Antigravity e Claude Code',
     DEFAULT_MUNICIPAL_HOLIDAYS: [
       { monthDay: '06-13', name: 'Dia de Santo António (Lisboa)' }
     ],
@@ -360,8 +361,15 @@
       .replace(/'/g, '&#39;');
   };
 
+  // Ano do copyright = ano da data de publicação da versão atual (APP_RELEASE_DATE).
+  App.CONFIG.COPYRIGHT_YEAR = (function () {
+    var y = parseInt(String(App.CONFIG.APP_RELEASE_DATE || '').slice(0, 4), 10);
+    return isFinite(y) && y > 2000 ? y : new Date().getFullYear();
+  })();
+  App.CONFIG.COPYRIGHT_TEXT = '© ' + App.CONFIG.COPYRIGHT_YEAR + ' ' + App.CONFIG.AUTHOR + ' - ' + App.CONFIG.COPYRIGHT_CREDIT;
+
   App.getCopyrightText = function () {
-    return '© ' + App.CONFIG.COPYRIGHT_YEAR + ' ' + App.CONFIG.AUTHOR + ' - created with Antigravity';
+    return App.CONFIG.COPYRIGHT_TEXT;
   };
 
   App.uuid = function () {

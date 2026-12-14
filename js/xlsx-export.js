@@ -4,7 +4,7 @@
   var App = global.App = global.App || {};
   var D = App.Dates;
 
-  var FOOTER_TEXT = (App.getCopyrightText && App.getCopyrightText()) || '© 2026 Luís Santos Pinheiro - created with Antigravity';
+  var FOOTER_TEXT = (App.getCopyrightText && App.getCopyrightText()) || '© 2026 Luís Santos Pinheiro - desenvolvido com Antigravity e Claude Code';
   var THIN_BORDER = {
     top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
     left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
