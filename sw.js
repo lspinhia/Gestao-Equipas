@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'gestao-pessoas-v24';
+var CACHE_NAME = 'gestao-pessoas-v25';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ var PRECACHE_URLS = [
   './js/seed.js',
   './js/supabase-client.js',
   './js/store.js',
+  './js/backup.js',
   './js/charts.js',
   './js/pdf-export.js',
   './js/xlsx-export.js',
@@ -26,6 +27,7 @@ var PRECACHE_URLS = [
   './vendor/jspdf.umd.min.js',
   './vendor/jspdf.plugin.autotable.min.js',
   './vendor/exceljs.min.js',
+  './vendor/supabase.umd.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

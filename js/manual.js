@@ -39,6 +39,7 @@
         bullets: [
           'Modo Local: os dados ficam guardados no dispositivo atual (localStorage), ideal para testes ou utilização individual sem servidor. Permite exportar/importar backups JSON a qualquer momento.',
           'Modo Cloud (Supabase): sincronização multi-utilizador com autenticação por email e palavra-passe, atualização em tempo real e proteção por políticas RLS na base de dados.',
+          'Criar Conta e Palavra-passe: só é possível criar conta com o email previamente registado pelo Coordenador na aba Equipa; após criar a conta, confirme-a através do email recebido. Se se esquecer da palavra-passe, escreva o seu email em "Entrar na Cloud" e carregue em "Esqueci-me da palavra-passe": receberá um link para definir uma nova.',
           'Personalização Visual, Pesquisa Rápida e Desktop: no topo direito pode usar "Pesquisar" (Ctrl+K) para saltar rapidamente para qualquer pessoa, vista ou data, e alternar Modo Claro/Escuro. Em Definições & Cloud escolhe entre 7 paletas e 6 fontes. Na app Desktop Windows, a posição/tamanho da janela é memorizada e surgem avisos automáticos com links diretos quando existir nova versão online.'
         ],
         callout: 'Dica: Ao iniciar num computador novo em Modo Local sem membros registados, adicione primeiro o elemento Coordenador para manter acesso total às definições e equipa.'
@@ -152,7 +153,8 @@
         bullets: [
           'Regras de Cobertura Mínima: matriz editável por Sector (' + sectorList + ') x Categoria (Esp., IFE, IFG, Outro e Mín. Total). A categoria Aluno é excluída dos alertas e contagens de cobertura mínima, mantendo-se nos calendários e análises. Quando algum valor fica abaixo do mínimo configurado, surgem alertas visuais nos calendários e aprovações.',
           'Feriados de Portugal & Municipais: cálculo automático dos feriados nacionais e Santo António (13/06), com seletor multi-ano para adicionar feriados pontuais ou recorrentes todos os anos.',
-          'Cloud & Backups JSON: em Modo Local pode exportar/importar backups JSON completos (incluindo membros, ausências, estágios, avaliações, regras e feriados) ou migrá-los para o Supabase através de "Enviar Dados Locais -> Cloud".'
+          'Cloud & Backups JSON: em Modo Local pode exportar/importar backups JSON completos (incluindo membros, ausências, estágios, avaliações, regras e feriados) ou migrá-los para o Supabase através de "Enviar Dados Locais -> Cloud".',
+          'Cópia de Segurança Automática Semanal: de 7 em 7 dias, ao abrir a aplicação, é criada automaticamente uma cópia JSON (Coordenador em Modo Cloud, ou Modo Local). Na App Windows fica em Documentos\\Gestão de Pessoas\\Backups (12 cópias mais recentes); na versão Web é descarregada para a pasta de Transferências. A data da última cópia é indicada no cartão Backup & Dados Locais.'
         ]
       }
     ];

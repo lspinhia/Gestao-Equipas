@@ -568,6 +568,7 @@
       '    <div class="card">' +
       '      <div class="card-header"><h3 class="card-title"><span class="tip-label" data-tooltip="Exporte um ficheiro JSON completo como cópia de segurança ou para transferir dados entre dispositivos em Modo Local.">Backup &amp; Dados Locais</span></h3></div>' +
       '      <p style="margin:0 0 12px;color:var(--text-muted);font-size:13px;">Exporte os dados da equipa para segurança ou transfira o ficheiro JSON para outro computador.</p>' +
+      autoBackupInfoHtml() +
       '      <div style="display:flex;gap:8px;flex-wrap:wrap;">' +
       '        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Exportar Backup JSON</button>' +
       (!isCloud ? '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">Importar JSON<input type="file" id="inp-import-json" accept="application/json" style="display:none;"></label>' : '') +
@@ -576,6 +577,46 @@
       '    </div>' +
       '  </div>' +
       '</div>'
+    );
+  }
+
+  function formatBackupDate(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return 'ainda não realizada neste dispositivo';
+    function p(n) { return n < 10 ? '0' + n : String(n); }
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function autoBackupInfoHtml() {
+    if (!App.Backup) return '';
+    var state = App.Store.getState();
+    var isDesktop = !!(window.desktopBridge && typeof window.desktopBridge.saveBackup === 'function');
+    var where = isDesktop
+      ? 'na pasta Documentos\\Gestão de Pessoas\\Backups deste computador (são mantidas as 12 cópias mais recentes)'
+      : 'na pasta de Transferências do navegador';
+    var who = state.mode === 'cloud'
+      ? 'Em Modo Cloud, é criada apenas para o perfil Coordenador.'
+      : 'Em Modo Local, é criada sempre que existam dados neste dispositivo.';
+    return '<div class="banner banner-info" style="margin:0 0 12px;font-size:12.5px;">' +
+      '<div><strong>Cópia de segurança automática semanal:</strong> de 7 em 7 dias, ao abrir a aplicação, é guardada automaticamente uma cópia JSON ' + App.escapeHtml(where) + '. ' + App.escapeHtml(who) +
+      ' Última cópia automática: <strong>' + App.escapeHtml(formatBackupDate(App.Backup.getLastBackup(state.mode))) + '</strong>. ' +
+      'Os ficheiros contêm dados pessoais: guarde-os em local seguro e não os partilhe.</div>' +
+      '</div>';
+  }
+
+  function privacyNoticeHtml() {
+    return (
+      '  <div class="card" id="about-privacy">' +
+      '    <div class="card-header"><h3 class="card-title">Privacidade e Proteção de Dados Pessoais (RGPD)</h3></div>' +
+      '    <ul class="about-list">' +
+      '      <li><strong>Finalidade:</strong> os dados são tratados exclusivamente para a gestão interna de pessoas da Área C do Serviço de Medicina Interna: planeamento de presenças e ausências, cobertura mínima por sector, acompanhamento formativo de Internos e Alunos e respetivas avaliações.</li>' +
+      '      <li><strong>Dados tratados:</strong> identificação e contacto profissional (nome, título, email, n.º mecanográfico, n.º da Ordem dos Médicos, n.º de aluno e faculdade), enquadramento profissional (sector, categoria, especialidade, perfil de acesso e período de permanência), ausências e férias, estágios, avaliações formativas e registo de auditoria das alterações efetuadas. Não são tratados dados clínicos de doentes.</li>' +
+      '      <li><strong>Onde ficam guardados:</strong> em Modo Cloud, numa base de dados Supabase (PostgreSQL) com acesso cifrado (HTTPS) e reservado a utilizadores autenticados da equipa; em Modo Local, apenas no próprio dispositivo. As cópias de segurança semanais são guardadas no computador do Coordenador.</li>' +
+      '      <li><strong>Quem acede:</strong> cada pessoa acede apenas ao que o seu perfil permite (ver Perfis de Acesso), regra aplicada na própria base de dados. Só é possível criar conta com um email previamente registado pelo Coordenador.</li>' +
+      '      <li><strong>Conservação:</strong> os dados mantêm-se enquanto a pessoa integrar a equipa ou durante o período necessário ao registo formativo, sendo eliminados ou anonimizados pelo Coordenador quando deixarem de ser necessários.</li>' +
+      '      <li><strong>Direitos dos titulares:</strong> qualquer pessoa pode pedir ao Coordenador o acesso, a retificação ou a eliminação dos seus dados. Para questões sobre proteção de dados pode também contactar o Encarregado de Proteção de Dados (EPD/DPO) da ULS Santa Maria.</li>' +
+      '    </ul>' +
+      '  </div>'
     );
   }
 
@@ -675,13 +716,15 @@
       '      <div class="card-header"><h3 class="card-title">Cloud, Privacidade &amp; Plataformas</h3></div>' +
       '      <ul class="about-list">' +
       '        <li><strong>Sincronização Cloud (Supabase):</strong> Autenticação por email e palavra-passe com atualização em tempo real entre computadores e dispositivos.</li>' +
-      '        <li><strong>Segurança na Base de Dados (RLS):</strong> Políticas Row-Level Security garantem que apenas utilizadores autenticados da equipa acedem aos registos e que cada perfil apenas executa ações autorizadas.</li>' +
+      '        <li><strong>Segurança na Base de Dados (RLS):</strong> Políticas Row-Level Security garantem que apenas utilizadores autenticados da equipa acedem aos registos e que cada perfil apenas executa ações autorizadas. Só é possível criar conta com um email registado pelo Coordenador, e o autor de cada registo de auditoria é preenchido pela própria base de dados.</li>' +
+      '        <li><strong>Cópias de Segurança Semanais:</strong> cópia JSON automática de 7 em 7 dias (Coordenador em Modo Cloud, ou Modo Local).</li>' +
       '        <li><strong>Separação Código vs Dados:</strong> O código-fonte não contém dados da equipa; todos os elementos, ausências e regras ficam exclusivamente na sua instância Supabase ou em backups locais exportados por si.</li>' +
       '        <li><strong>Multi-Plataforma:</strong> Funciona como aplicação Web/PWA instalável no browser e como aplicação Desktop Windows autónoma (instalador ou executável portátil).</li>' +
       '      </ul>' +
       '    </div>' +
       '  </div>' +
 
+      privacyNoticeHtml() +
       '  <div class="card">' +
       '    <div class="card-header"><h3 class="card-title">Perfis de Acesso</h3></div>' +
       '    <div class="about-roles-grid">' + rolesHtml + '</div>' +

@@ -143,6 +143,9 @@
       }
     }
     notify();
+    if (state.mode === 'local' && App.Backup && typeof App.Backup.maybeRunWeekly === 'function') {
+      App.Backup.maybeRunWeekly();
+    }
   }
 
   async function activateCloudSession(user) {
@@ -154,9 +157,20 @@
       // Ignorar se já associado ou se não existir
     }
     await refreshFromCloud();
+    // Conta autenticada mas sem membro ativo associado (email não registado, inativo ou Sem Acesso).
+    state.cloudProfileLinked = state.members.some(function (m) {
+      return m.userId === user.id && m.active !== false && m.role !== 'sem_acesso';
+    });
     App.Cloud.subscribeRealtime(function () {
       refreshFromCloud();
     });
+    if (App.Backup && typeof App.Backup.maybeRunWeekly === 'function') {
+      App.Backup.maybeRunWeekly();
+    }
+  }
+
+  function isCloudProfileLinked() {
+    return state.mode !== 'cloud' || state.cloudProfileLinked !== false;
   }
 
   async function refreshFromCloud() {
@@ -179,6 +193,7 @@
     App.Cloud.unsubscribeRealtime();
     state.mode = 'local';
     state.cloudUser = null;
+    state.cloudProfileLinked = null;
     state.anonMembers = [];
     state.anonAbsences = [];
     loadLocal();
@@ -1931,6 +1946,7 @@
     subscribe: subscribe,
     getState: function () { return state; },
     getCurrentUser: getCurrentUser,
+    isCloudProfileLinked: isCloudProfileLinked,
     setDemoUser: setDemoUser,
     getMemberById: getMemberById,
     getActiveMembers: getActiveMembers,

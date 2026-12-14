@@ -574,6 +574,58 @@
     });
   }
 
+  var UNLINKED_ACCOUNT_MESSAGE = 'Sessão iniciada, mas esta conta não está associada a nenhum membro ativo da equipa. ' +
+    'Peça ao Coordenador que confirme, na aba Equipa, que o seu registo usa exatamente este email e tem um perfil com acesso.';
+
+  var recoveryModalOpen = false;
+
+  // Definir nova palavra-passe após abrir o link de recuperação recebido por email.
+  function openPasswordRecoveryModal() {
+    if (recoveryModalOpen) return;
+    recoveryModalOpen = true;
+    var bodyHtml = (
+      '<p style="margin:0;font-size:13px;">Escolha a sua nova palavra-passe.</p>' +
+      '<div class="form-grid">' +
+      '  <div class="form-field full"><label for="rec-pass">Nova palavra-passe</label><input type="password" id="rec-pass" class="input" placeholder="Mínimo 6 caracteres" autocomplete="new-password"></div>' +
+      '  <div class="form-field full"><label for="rec-pass2">Repetir nova palavra-passe</label><input type="password" id="rec-pass2" class="input" autocomplete="new-password"></div>' +
+      '</div>'
+    );
+    var footerHtml = '<div></div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="rec-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="rec-submit">Guardar nova palavra-passe</button></div>';
+    openModalHtml('Definir Nova Palavra-passe', bodyHtml, footerHtml);
+    var root = getRoot();
+    var saveBtn = root.querySelector('#rec-submit');
+    var busy = false;
+    root.querySelector('#rec-cancel').addEventListener('click', function () {
+      recoveryModalOpen = false;
+      closeModal();
+    });
+    saveBtn.addEventListener('click', async function () {
+      if (busy) return;
+      var p1 = root.querySelector('#rec-pass').value;
+      var p2 = root.querySelector('#rec-pass2').value;
+      if (!p1 || p1.length < 6) {
+        App.UI.toast('A palavra-passe deve ter pelo menos 6 caracteres.', 'warning');
+        return;
+      }
+      if (p1 !== p2) {
+        App.UI.toast('As duas palavras-passe não coincidem.', 'warning');
+        return;
+      }
+      busy = true;
+      saveBtn.disabled = true;
+      try {
+        await App.Cloud.updatePassword(p1);
+        recoveryModalOpen = false;
+        closeModal();
+        App.UI.toast('Palavra-passe alterada com sucesso.', 'success');
+      } catch (err) {
+        App.UI.toast('Não foi possível alterar a palavra-passe: ' + App.Cloud.translateAuthError(err), 'error');
+        busy = false;
+        if (saveBtn.isConnected) saveBtn.disabled = false;
+      }
+    });
+  }
+
   function openAuthModal() {
     var mode = 'login';
     function renderBody() {
@@ -587,7 +639,10 @@
         '  <div class="form-field full"><label for="auth-email">Email</label><input type="email" id="auth-email" class="input" placeholder="nome@equipa.pt"></div>' +
         '  <div class="form-field full"><label for="auth-pass">Palavra-passe</label><input type="password" id="auth-pass" class="input" placeholder="Mínimo 6 caracteres"></div>' +
         '</div>' +
-        '<p style="margin:0;font-size:12px;color:#64748b;">Ao iniciar sessão, a sua conta é associada automaticamente ao seu perfil de membro pelo email.</p>'
+        (isLogin ? '<div><button type="button" class="btn btn-link btn-sm" id="auth-forgot" style="padding:0;">Esqueci-me da palavra-passe</button></div>' : '') +
+        '<p style="margin:0;font-size:12px;color:#64748b;">' + (isLogin
+          ? 'Ao iniciar sessão, a sua conta é associada automaticamente ao seu perfil de membro pelo email.'
+          : 'Só é possível criar conta com o email registado pelo Coordenador na aba Equipa. Depois de criar a conta, confirme-a através do email que irá receber.') + '</p>'
       );
       var footerHtml = '<div></div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" id="auth-cancel">Cancelar</button><button type="button" class="btn btn-primary" id="auth-submit">' + (isLogin ? 'Entrar' : 'Criar Conta') + '</button></div>';
       openModalHtml('Autenticação na Cloud (Supabase)', bodyHtml, footerHtml);
@@ -598,6 +653,28 @@
       root.querySelector('#auth-cancel').addEventListener('click', closeModal);
       var submitBtn = root.querySelector('#auth-submit');
       var submitting = false;
+      var forgotBtn = root.querySelector('#auth-forgot');
+      if (forgotBtn) {
+        forgotBtn.addEventListener('click', async function () {
+          if (submitting) return;
+          var forgotEmail = root.querySelector('#auth-email').value.trim();
+          if (!forgotEmail) {
+            App.UI.toast('Escreva primeiro o seu email no campo Email e volte a carregar em "Esqueci-me da palavra-passe".', 'warning');
+            return;
+          }
+          submitting = true;
+          forgotBtn.disabled = true;
+          try {
+            await App.Cloud.resetPassword(forgotEmail);
+            closeModal();
+            App.UI.toast('Se este email estiver registado, receberá dentro de minutos uma mensagem com um link para definir nova palavra-passe (verifique também o Spam).', 'info', 9000);
+          } catch (err) {
+            App.UI.toast('Não foi possível enviar o email: ' + App.Cloud.translateAuthError(err), 'error');
+            submitting = false;
+            if (forgotBtn.isConnected) forgotBtn.disabled = false;
+          }
+        });
+      }
       submitBtn.addEventListener('click', async function () {
         // Evita pedidos (e emails de confirmação) duplicados por duplo clique.
         if (submitting) return;
@@ -616,13 +693,21 @@
             var res = await App.Cloud.signIn(email, pass);
             await App.Store.activateCloudSession(res.user);
             closeModal();
-            App.UI.toast('Sessão iniciada na Cloud!', 'success');
+            if (App.Store.isCloudProfileLinked()) {
+              App.UI.toast('Sessão iniciada na Cloud!', 'success');
+            } else {
+              App.UI.toast(UNLINKED_ACCOUNT_MESSAGE, 'warning', 12000);
+            }
           } else {
             var resUp = await App.Cloud.signUp(email, pass);
             if (resUp.session && resUp.user) {
               await App.Store.activateCloudSession(resUp.user);
               closeModal();
-              App.UI.toast('Conta criada e ligada com sucesso!', 'success');
+              if (App.Store.isCloudProfileLinked()) {
+                App.UI.toast('Conta criada e ligada com sucesso!', 'success');
+              } else {
+                App.UI.toast(UNLINKED_ACCOUNT_MESSAGE, 'warning', 12000);
+              }
             } else {
               closeModal();
               App.UI.toast('Conta criada! Abra o email de confirmação (verifique também o Spam) e clique no link. Não volte a carregar em Criar Conta.', 'info');
@@ -1581,6 +1666,7 @@
     openEvaluationModal: openEvaluationModal,
     openStudentEvaluationModal: openStudentEvaluationModal,
     openAuthModal: openAuthModal,
+    openPasswordRecoveryModal: openPasswordRecoveryModal,
     openTeamExportModal: openTeamExportModal,
     openTeamImportModal: openTeamImportModal
   };

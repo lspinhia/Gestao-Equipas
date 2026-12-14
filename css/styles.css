@@ -625,6 +625,20 @@ a.btn {
   color: #ffffff;
 }
 
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--primary, #0284c7);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+
+.btn-link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--text-muted);

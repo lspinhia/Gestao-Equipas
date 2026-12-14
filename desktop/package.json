@@ -1,6 +1,6 @@
 {
   "name": "gestao-de-pessoas-desktop",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Gestão de Pessoas — Aplicação Desktop Windows",
   "author": "Luís Filipe Pereira dos Santos Pinheiro",
   "main": "main.js",
@@ -29,6 +29,7 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "app/**/*"
     ],
     "win": {
